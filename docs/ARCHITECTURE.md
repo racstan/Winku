@@ -405,7 +405,7 @@ The URLs, sizes and SHA-256s are constants in `voice/models.rs`. Only the files 
 
 ## Shipping
 
-- **Updater:** `tauri-plugin-updater`, checking `https://github.com/RyderAsKing/Winku/releases/latest/download/latest.json`. Every update is verified against the public key in `tauri.conf.json`; CI signs releases with the private key in the `TAURI_SIGNING_PRIVATE_KEY` secret. `settings.updates`:
+- **Updater:** `tauri-plugin-updater`, checking `https://github.com/racstan/Winku/releases/latest/download/latest.json`. Every update is verified against the public key in `tauri.conf.json`; CI signs releases with the private key in the `TAURI_SIGNING_PRIVATE_KEY` secret. `settings.updates`:
   - `auto` (default): check 30 s after start and every 6 hours, download in the background, then install when Winku quits (or on "Restart to update"). The eyes show a small dot from `update_ready` until then.
   - `notify`: check on the same schedule but don't download; the dot and "Restart to update" appear when one is available.
   - `off`: never check; Settings "Check now" still works.

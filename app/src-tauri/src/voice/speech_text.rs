@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn links_are_said_as_their_site() {
         assert_eq!(
-            to_speech("See https://www.github.com/RyderAsKing/winku/pulls?q=open for the list."),
+            to_speech("See https://www.github.com/racstan/winku/pulls?q=open for the list."),
             "See github dot com for the list."
         );
         assert_eq!(

@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues and specs live in GitHub Issues on `RyderAsKing/Winku`, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues and specs live in GitHub Issues on `racstan/Winku`, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

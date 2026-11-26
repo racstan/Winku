@@ -4,8 +4,8 @@ Thanks for helping. Winku is a small project with one maintainer, so here is how
 
 ## Issues first
 
-- **Bugs.** [Open a bug report](https://github.com/RyderAsKing/Winku/issues/new?template=bug.yml). The Winku version (shown at the bottom of Settings), your Windows version (or Linux distribution, desktop, and X11 or Wayland) and the steps to make it happen again matter most.
-- **Ideas.** [Open a feature idea](https://github.com/RyderAsKing/Winku/issues/new?template=idea.yml). [docs/SPEC.md](docs/SPEC.md) decides what Winku does, so an idea that changes it gets discussed before anyone writes code.
+- **Bugs.** [Open a bug report](https://github.com/racstan/Winku/issues/new?template=bug.yml). The Winku version (shown at the bottom of Settings), your Windows version (or Linux distribution, desktop, and X11 or Wayland) and the steps to make it happen again matter most.
+- **Ideas.** [Open a feature idea](https://github.com/racstan/Winku/issues/new?template=idea.yml). [docs/SPEC.md](docs/SPEC.md) decides what Winku does, so an idea that changes it gets discussed before anyone writes code.
 - **Pull requests.** Open an issue first and wait until we agree on the change. A PR that arrives without one may be closed, however good the code is, because it can clash with plans you couldn't see.
 - **Security problems** go through the private route in [SECURITY.md](SECURITY.md), never a public issue.
 

@@ -4,7 +4,7 @@ Winku can run commands, read and write files, and see your screen, so security p
 
 ## Reporting a problem
 
-Please don't open a public issue. Report it privately through [GitHub's private vulnerability reporting](https://github.com/RyderAsKing/Winku/security/advisories/new) instead. Include what an attacker could do, the steps to reproduce it, and the Winku version.
+Please don't open a public issue. Report it privately through [GitHub's private vulnerability reporting](https://github.com/racstan/Winku/security/advisories/new) instead. Include what an attacker could do, the steps to reproduce it, and the Winku version.
 
 You'll get a reply within a week. Once a fix ships, the advisory is published with credit to you, unless you'd rather stay anonymous.
 

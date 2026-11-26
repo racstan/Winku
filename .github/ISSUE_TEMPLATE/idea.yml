@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        [docs/SPEC.md](https://github.com/RyderAsKing/Winku/blob/main/docs/SPEC.md) decides what Winku does, so ideas get discussed here before anyone writes code. If you'd like to build it yourself, say so below and wait until we agree on the approach.
+        [docs/SPEC.md](https://github.com/racstan/Winku/blob/main/docs/SPEC.md) decides what Winku does, so ideas get discussed here before anyone writes code. If you'd like to build it yourself, say so below and wait until we agree on the approach.
   - type: textarea
     id: problem
     attributes:

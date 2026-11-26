@@ -1642,8 +1642,8 @@
 						</div>
 						<div class="inline end">
 							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://winku.ryder.pro")}>Website</button>
-							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://github.com/RyderAsKing/Winku")}>Source code</button>
-							<button type="button" class="btn" onclick={() => shell.openExternal("https://github.com/RyderAsKing/Winku/issues/new/choose")}>Report a problem</button>
+							<button type="button" class="btn ghost" onclick={() => shell.openExternal("https://github.com/racstan/Winku")}>Source code</button>
+							<button type="button" class="btn" onclick={() => shell.openExternal("https://github.com/racstan/Winku/issues/new/choose")}>Report a problem</button>
 						</div>
 					</div>
 				</div>
