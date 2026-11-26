@@ -52,7 +52,7 @@ Every change, however small, goes through its own GitHub pull request:
 2. Commit, then push the branch to both remotes: `git push -u origin <topic>` and `git push gitea <topic>`. Gitea runs CI on every pushed branch, for its head commit.
 3. Open the pull request on GitHub: `gh pr create --repo racstan/Winku`.
 4. Merge only when the Gitea run for the PR's **head commit** is green: `pwsh -File scripts/merge-when-green.ps1` waits for that run and merges (`-CheckOnly` only reports). It refuses a red run, a missing one, or one for an older commit. A new push restarts the wait, since the head commit changed.
-5. Update `main` and push it to Gitea too, so main's run stays green: `git switch main; git pull; git push gitea main`.
+5. Update `main` and push it to Gitea too, so the mirror stays current: `git switch main; git pull; git push gitea main`. Pushes to `main` don't start a run (the same code already passed on its PR branch); start one by hand from Gitea's Actions tab if you need it.
 
 Setting it up on a new machine: `git remote add gitea http://127.0.0.1:3030/root/Winku.git`. The Gitea repo is private; the scripts read a token from the user environment variable `GITEA_TOKEN`, and a push needs it as a header if Git has no stored login (`git -c "http.extraHeader=Authorization: token <token>" push gitea <branch>`). Run results are on Gitea under the repo's Actions tab.
 
