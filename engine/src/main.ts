@@ -53,7 +53,7 @@ async function handle(message: Command): Promise<unknown> {
 			await engine.abort();
 			return undefined;
 		case "user_interference":
-			engine.userInterference();
+			engine.userInterference(message.window);
 			return undefined;
 		case "set_thinking":
 			return { level: engine.setThinking(message.role, message.level) };

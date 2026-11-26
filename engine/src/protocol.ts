@@ -401,8 +401,11 @@ export type Command =
 	 */
 	| { type: "notice"; id?: string; text: string }
 	| { type: "abort"; id?: string }
-	/** The user touched the keyboard or mouse while Winku operated the screen (Windows shell). */
-	| { type: "user_interference"; id?: string }
+	/**
+	 * The user pressed a key or clicked while Winku operated the screen (Windows shell). `window` is
+	 * the agent-desktop id of the window the input went to ("w-<HWND>"), when the shell could tell.
+	 */
+	| { type: "user_interference"; id?: string; window?: string }
 	| { type: "set_thinking"; id?: string; role: ModelRole; level: ThinkingLevel }
 	/** Archive the current thread and start a new one. Result data: { undoToken: string }. */
 	| { type: "clear"; id?: string }

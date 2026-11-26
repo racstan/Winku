@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Request } from "../src/protocol.ts";
 import { ShellRequests } from "../src/requests.ts";
 import { cliRunner, type DesktopRunner, parseEnvelope } from "../src/tools/desktop/cli.ts";
-import { actionArgs, desktopTools, Interference, INTERFERENCE_NOTE } from "../src/tools/desktop/index.ts";
+import { actionArgs, desktopTools, Interference, INTERFERENCE_NOTE, TOUCHED_NOTE } from "../src/tools/desktop/index.ts";
 import { outline, renderError } from "../src/tools/desktop/render.ts";
 import { type AnyTool, agentTools } from "../src/tools/index.ts";
 import { DECLINED, policyFrom } from "../src/tools/permission.ts";
@@ -331,28 +331,61 @@ test("outline: one line per node, quiet states dropped, capped", () => {
 	);
 });
 
-test("after user interference results carry a note and acting is refused until the next observe", async () => {
+test("the user working in another window doesn't hold the agent up (the moved-window slowdown)", async () => {
+	// The reported loop: the user drags the browser aside and goes on working elsewhere, so a key or
+	// click lands in another window during every model turn. Before, each one refused the next action
+	// until another observe, which the user's next input undid again.
+	const r = rig();
+	await call(r, "desktop_observe", {});
+	for (let turn = 0; turn < 3; turn++) {
+		r.interference.mark("w-9999");
+		const done = await call(r, "desktop_act", { ref: "@s1:e2", action: "set_value", text: `step ${turn}`, observe: false });
+		expect(done).toContain("done.");
+		expect(done).not.toContain(INTERFERENCE_NOTE);
+		r.interference.mark("w-9999");
+		expect(await call(r, "desktop_press", { keys: "return" })).not.toContain(INTERFERENCE_NOTE);
+	}
+	expect(r.calls().filter((c) => c.args[0] === "snapshot").length).toBe(1);
+}, T);
+
+test("a key or click in the agent's window holds back physical input there until it looks again", async () => {
 	const r = rig();
 	const seen = await call(r, "desktop_observe", {});
 	expect(seen).not.toContain(INTERFERENCE_NOTE);
 
-	r.interference.mark();
-	// Reading tools still work, with the note first.
-	const windows = await call(r, "desktop_windows", {});
-	expect(windows.startsWith(INTERFERENCE_NOTE)).toBe(true);
-	// The acting ones are refused and send nothing to the desktop.
+	r.interference.mark("w-1001");
+	expect(await call(r, "desktop_windows", {})).not.toContain(INTERFERENCE_NOTE);
+	// Physical input is refused and sends nothing to the desktop.
 	const before = r.calls().length;
 	for (const [name, params] of [
-		["desktop_act", { ref: "@s1:e2", action: "set_value", text: "x" }],
+		["desktop_act", { ref: "@s1:e2", action: "type", text: "x" }],
+		["desktop_act", { ref: "@s1:e2", action: "double_click" }],
 		["desktop_press", { keys: "return" }],
 		["desktop_window", { action: "focus" }],
 	] as const) await expect(call(r, name, params)).rejects.toThrow(INTERFERENCE_NOTE);
 	expect(r.calls().length).toBe(before);
 
-	// Looking again clears it.
+	// A headless ref action still runs: agent-desktop checks the ref live. Its fresh outline is a new look.
+	const set = await call(r, "desktop_act", { ref: "@s1:e2", action: "set_value", text: "ok" });
+	expect(set.startsWith(TOUCHED_NOTE)).toBe(true);
+	expect(set).toContain("done.");
+	expect(r.interference.interfered).toBe(false);
+	expect(await call(r, "desktop_press", { keys: "return" })).not.toContain(INTERFERENCE_NOTE);
+
+	// Without a fresh outline the note says to look again; observing clears it.
+	r.interference.mark("w-1001");
+	const blind = await call(r, "desktop_act", { ref: "@s2:e2", action: "set_value", text: "again", observe: false });
+	expect(blind.startsWith(INTERFERENCE_NOTE)).toBe(true);
 	await call(r, "desktop_observe", {});
 	expect(r.interference.interfered).toBe(false);
-	const done = await call(r, "desktop_act", { ref: "@s1:e2", action: "set_value", text: "ok" });
-	expect(done).not.toContain(INTERFERENCE_NOTE);
-	expect(done).toContain("done.");
+	expect(await call(r, "desktop_act", { ref: "@s3:e2", action: "type", text: "!" })).toContain("done.");
+}, T);
+
+test("input whose window is unknown holds back physical input everywhere until a look", async () => {
+	const r = rig();
+	await call(r, "desktop_observe", {});
+	r.interference.mark();
+	await expect(call(r, "desktop_press", { keys: "return" })).rejects.toThrow(INTERFERENCE_NOTE);
+	await call(r, "desktop_observe", {});
+	expect(await call(r, "desktop_press", { keys: "return" })).toContain("Press return");
 }, T);
