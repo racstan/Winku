@@ -1,0 +1,276 @@
+/* Winku design tokens. The face is always dark, whatever the OS theme (SPEC §4). */
+:root {
+	color-scheme: dark;
+	--face-hi: #181b22;
+	--face-lo: #07080c;
+	--panel: #0c0e13;
+	--panel-raised: #151820;
+	--line: rgb(255 255 255 / 0.1);
+	--line-strong: rgb(255 255 255 / 0.22);
+	--text: #f4f1ea;
+	--muted: #aaaeb9;
+	--faint: #979daa;
+	--accent: #5ef6f0;
+	--error: #ff8b82;
+	--focus: #5ef6f0;
+	--radius-bar: 36px;
+	--font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+	--mono: "Cascadia Code", "Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+	font-family: var(--font);
+	font-size: 14px;
+	line-height: 1.5;
+	color: var(--text);
+	-webkit-font-smoothing: antialiased;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+	margin: 0;
+	height: 100%;
+}
+
+h1,
+h2,
+h3,
+p {
+	text-wrap: pretty;
+}
+h1,
+h2,
+h3 {
+	text-wrap: balance;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.mono {
+	font-family: var(--mono);
+	font-size: 11px;
+	letter-spacing: 0.01em;
+}
+
+/* Rendered model markdown */
+.md > :first-child {
+	margin-top: 0;
+}
+.md > :last-child {
+	margin-bottom: 0;
+}
+.md p,
+.md ul,
+.md ol {
+	margin: 0 0 0.6em;
+}
+.md ul,
+.md ol {
+	padding-left: 1.3em;
+}
+.md a {
+	color: var(--accent);
+	text-underline-offset: 0.2em;
+}
+.md code {
+	font-family: var(--mono);
+	font-size: 0.9em;
+	background: rgb(255 255 255 / 0.06);
+	padding: 0.1em 0.35em;
+	border-radius: 5px;
+}
+.md pre {
+	position: relative;
+	margin: 0.4em 0 0.7em;
+	padding: 8px 12px 10px;
+	background: rgb(0 0 0 / 0.32);
+	border-radius: 10px;
+	overflow-x: auto;
+}
+.md pre code {
+	background: none;
+	padding: 0;
+	font-size: 12px;
+	line-height: 1.55;
+}
+.md blockquote {
+	margin: 0 0 0.6em;
+	padding-left: 10px;
+	border-left: 2px solid var(--line-strong);
+	color: var(--muted);
+}
+.md table {
+	border-collapse: collapse;
+	margin-bottom: 0.6em;
+}
+.md th,
+.md td {
+	border: 1px solid var(--line);
+	padding: 3px 8px;
+}
+
+/* Shared interaction rules also apply to native controls in every window. */
+:root {
+	caret-color: var(--accent);
+}
+/* Scrollbars: a slim rounded thumb that floats on whatever is behind, with no track and no arrow
+   buttons. (Setting scrollbar-width or scrollbar-color would switch these rules off.) */
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
+::-webkit-scrollbar-button {
+	display: none;
+}
+::-webkit-scrollbar-thumb {
+	border: 3px solid transparent;
+	border-radius: 999px;
+	background: rgb(255 255 255 / 0.2);
+	background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+	background-color: rgb(255 255 255 / 0.34);
+}
+::-webkit-scrollbar-thumb:active {
+	background-color: rgb(255 255 255 / 0.46);
+}
+::selection {
+	background: #275c65;
+	color: #fff;
+}
+:root :focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+:root :disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+input::placeholder,
+textarea::placeholder {
+	color: var(--faint);
+	opacity: 1;
+}
+button {
+	touch-action: manipulation;
+}
+button:not(:disabled):hover {
+	border-color: var(--muted);
+}
+button:not(:disabled):active {
+	opacity: 0.8;
+}
+button:not(:disabled):hover,
+summary:hover {
+	filter: brightness(1.12);
+}
+input,
+select,
+textarea {
+	accent-color: var(--accent);
+}
+input[type="checkbox"] {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	flex: none;
+	cursor: pointer;
+}
+input[type="number"] {
+	font-variant-numeric: tabular-nums;
+}
+select {
+	cursor: pointer;
+	text-overflow: ellipsis;
+}
+select option {
+	background: var(--panel-raised);
+	color: var(--text);
+}
+textarea {
+	line-height: 1.5;
+}
+summary {
+	border-radius: 4px;
+}
+p,
+h1,
+h2,
+h3,
+label,
+.md {
+	overflow-wrap: anywhere;
+}
+.md {
+	min-width: 0;
+	max-width: 100%;
+}
+.md pre {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	max-width: 100%;
+	overflow-wrap: normal;
+}
+.md pre code {
+	white-space: pre;
+	flex: none;
+	min-width: 100%;
+	width: max-content;
+}
+.md table {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+}
+.md th,
+.md td {
+	min-width: 80px;
+}
+.md img {
+	max-width: 100%;
+	height: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition: none !important;
+		animation: none !important;
+	}
+}
+
+/* Work in progress: a soft highlight sweeps across the text, left to right. Only on labels that
+   show while the agent is working, so it never runs at idle. With reduced motion it is plain
+   muted text. */
+.shimmer {
+	color: transparent;
+	background: linear-gradient(90deg, var(--muted) 0 40%, var(--text) 50%, var(--muted) 60% 100%);
+	background-size: 250% 100%;
+	background-position: 100% 0;
+	-webkit-background-clip: text;
+	background-clip: text;
+	animation: shimmer 1.6s linear infinite;
+}
+@keyframes shimmer {
+	to {
+		background-position: 0 0;
+	}
+}

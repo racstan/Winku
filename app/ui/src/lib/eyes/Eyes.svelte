@@ -1,0 +1,429 @@
+<script lang="ts">
+	// The eyes. Each eye is its own compositor layer (will-change: transform), so the glow is
+	// rasterised once per state and every animation only moves transform or opacity.
+	// Continuous loops run only while `animate` is true; everything else is a one-off. State
+	// changes ease: colours cross-fade, the eye opening tweens and a loop settles instead of
+	// snapping back.
+	import { untrack } from "svelte";
+	import { cubicOut } from "svelte/easing";
+	import { Tween } from "svelte/motion";
+	import { lookFor, type EyeState } from "./look.ts";
+
+	interface Props {
+		expression: EyeState;
+		tint: string;
+		/** 0 = wide open, up to about 0.3 when context is full. */
+		lid?: number;
+		/** Eye body size in px. */
+		eyeSize: number;
+		/** Distance between eye centres in px. */
+		spacing: number;
+		/** A voice model downloading, 0…1: the eyes fill from the bottom. null = not downloading. */
+		progress?: number | null;
+		/** Allow continuous loops (pulse, bounce). */
+		animate?: boolean;
+		reduceMotion?: boolean;
+	}
+
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false }: Props = $props();
+
+	const uid = $props.id();
+	const look = $derived(lookFor(expression, tint));
+	const box = $derived((eyeSize * 108) / 68);
+	const width = $derived(spacing + box);
+	const loop = $derived(animate && !reduceMotion ? look.loop : "none");
+	// Lid edge in % of the eye box; a soft mask rather than a dark cap, so it works on any face.
+	const lidEdge = $derived(lid > 0.01 && look.shape === "rect" ? ((14 + lid * 68) / 108) * 100 : 0);
+	// Download progress: the lit part rises through the eye body (20..88 of the box); the rest is dim.
+	const fillEdge = $derived(progress === null ? null : ((20 + Math.min(Math.max(progress, 0), 1) * 68) / 108) * 100);
+	const lidMask = $derived(
+		fillEdge !== null
+			? `linear-gradient(to top, #000 ${fillEdge}%, rgb(0 0 0 / 0.22) ${fillEdge}%)`
+			: lidEdge
+				? `linear-gradient(to bottom, transparent ${lidEdge}%, #000 ${lidEdge + 7}%)`
+				: "none",
+	);
+	const label = $derived(
+		progress === null ? `Winku is ${expression}` : `Downloading a voice model, ${Math.round(Math.min(Math.max(progress, 0), 1) * 100)}%`,
+	);
+
+	// The eye body sits in 20..88 of a 108-unit box; the margin leaves room for the glow.
+	const C = 54;
+	const opening = Tween.of(() => look.open, { duration: 260, easing: cubicOut });
+	const bodyH = $derived(68 * opening.current);
+	const bodyY = $derived(20 + (68 - bodyH) * 0.35);
+
+	// A new expression shape (open eyes, happy arcs, hearts, closed) cross-fades with a small
+	// scale instead of swapping on one frame.
+	function morph(_node: SVGGElement, { out = false } = {}) {
+		return {
+			duration: reduceMotion ? 0 : out ? 140 : 200,
+			easing: cubicOut,
+			css: (t: number) => `opacity: ${t}; transform: scale(${(out ? 0.94 : 0.86) + (out ? 0.06 : 0.14) * t})`,
+		};
+	}
+
+	function filledArc(cx: number, cy: number, w: number, h: number, t: number): string {
+		const l = cx - w / 2;
+		const r = cx + w / 2;
+		return `M ${l} ${cy} Q ${cx} ${cy - h} ${r} ${cy} Q ${cx} ${cy - h + t} ${l} ${cy} Z`;
+	}
+
+	function heartPath(cx: number, cy: number, s: number): string {
+		const p = (dx: number, dy: number) => `${cx + s * dx} ${cy + s * dy}`;
+		return [
+			`M ${p(0, 0.38)}`,
+			`C ${p(-0.08, 0.18)}, ${p(-0.52, -0.02)}, ${p(-0.48, -0.22)}`,
+			`C ${p(-0.44, -0.46)}, ${p(-0.16, -0.48)}, ${p(0, -0.22)}`,
+			`C ${p(0.16, -0.48)}, ${p(0.44, -0.46)}, ${p(0.48, -0.22)}`,
+			`C ${p(0.52, -0.02)}, ${p(0.08, 0.18)}, ${p(0, 0.38)} Z`,
+		].join(" ");
+	}
+
+	// ── loops ──
+	// Driven from script so that stopping one eases back to rest from wherever it was.
+	let pair: HTMLElement | undefined = $state();
+	const LOOPS = {
+		pulse: { duration: 1500, frames: [{ scale: "1" }, { scale: "1.06" }, { scale: "1" }] },
+		bounce: {
+			duration: 720,
+			frames: [
+				{ translate: "0 0", scale: "1 1" },
+				{ translate: "0 -8%", scale: "1.05 0.93", offset: 0.4 },
+				{ translate: "0 2%", scale: "0.98 1.05", offset: 0.7 },
+				{ translate: "0 0", scale: "1 1" },
+			],
+		},
+	} as const;
+	// Drawing: the pair follows the point it plots, in eye-size units, along the bar and back.
+	const PLOT: [number, number, number][] = [
+		[-0.1, 0.04, 0],
+		[-0.04, -0.04, 0.15],
+		[0.02, 0.02, 0.3],
+		[0.08, -0.06, 0.45],
+		[0.14, -0.02, 0.6],
+		[0.14, -0.02, 0.85],
+		[-0.1, 0.04, 1],
+	];
+	function loopSpec(kind: "pulse" | "bounce" | "plot"): { duration: number; frames: Keyframe[]; easing: string } {
+		if (kind === "plot")
+			return {
+				duration: 3000,
+				easing: "cubic-bezier(0.4, 0, 0.3, 1)",
+				frames: PLOT.map(([x, y, offset]) => ({ translate: `${x * eyeSize}px ${y * eyeSize}px`, offset })),
+			};
+		return { ...LOOPS[kind], frames: LOOPS[kind].frames as unknown as Keyframe[], easing: "ease-in-out" };
+	}
+
+	$effect(() => {
+		const el = pair;
+		const kind = loop;
+		if (!el || kind === "none") return;
+		const spec = loopSpec(kind);
+		let running: Animation;
+		if (kind === "plot") {
+			// Ease into the path instead of jumping to its first point.
+			const into = el.animate([{ translate: "0 0" }, { translate: (spec.frames[0] as { translate: string }).translate }], { duration: SLOW_MS, easing: "ease-out", fill: "forwards" });
+			running = el.animate(spec.frames, { id: kind, duration: spec.duration, delay: SLOW_MS, iterations: Infinity, easing: spec.easing });
+			running.ready.then(() => into.cancel()).catch(() => {});
+		} else {
+			running = el.animate(spec.frames, { id: kind, duration: spec.duration, iterations: Infinity, easing: spec.easing });
+		}
+		return () => {
+			const now = getComputedStyle(el);
+			const from = { scale: now.scale === "none" ? "1" : now.scale, translate: now.translate === "none" ? "0 0" : now.translate };
+			// The loop and any ease into it.
+			el.getAnimations().forEach((a) => a.cancel());
+			el.animate([from, { scale: "1", translate: "0 0" }], { duration: kind === "plot" ? SLOW_MS : 200, easing: "ease-out" });
+		};
+	});
+
+	// ── into and out of Drawing (SPEC §4) ──
+	// A quick half blink as the eyes pick up the pen or put it down, then a slower change of pose
+	// and colour than usual, so it reads as one gesture.
+	const SLOW_MS = 520;
+	let slow = $state(false);
+	let wasDrawing: boolean | null = null;
+	$effect(() => {
+		const drawing = expression === "drawing";
+		if (wasDrawing !== null && wasDrawing !== drawing) {
+			untrack(() => noted());
+			slow = true;
+			const timer = setTimeout(() => (slow = false), SLOW_MS + 120);
+			wasDrawing = drawing;
+			return () => clearTimeout(timer);
+		}
+		wasDrawing = drawing;
+	});
+
+	// ── one-off animations ──
+	let blinkers: HTMLElement[] = $state([]);
+	let glancer: HTMLElement | undefined = $state();
+
+	function play(targets: (HTMLElement | undefined)[], keyframes: Keyframe[], duration: number) {
+		if (reduceMotion) return;
+		for (const el of targets) el?.animate(keyframes, { duration, easing: "ease-in-out" });
+	}
+
+	export function blink() {
+		play(blinkers, [{ transform: "scaleY(1)" }, { transform: "scaleY(0.08)", offset: 0.45 }, { transform: "scaleY(1)" }], 300);
+	}
+
+	export function noted() {
+		play(blinkers, [{ transform: "scaleY(1)" }, { transform: "scaleY(0.45)", offset: 0.5 }, { transform: "scaleY(1)" }], 220);
+	}
+
+	export function wipe() {
+		play(
+			blinkers,
+			[
+				{ transform: "scaleY(1)" },
+				{ transform: "scaleY(0.04)", offset: 0.3 },
+				{ transform: "scaleY(0.04)", offset: 0.45 },
+				{ transform: "scaleY(1.06)", offset: 0.75 },
+				{ transform: "scaleY(1)" },
+			],
+			900,
+		);
+	}
+
+	export function yawn() {
+		play(
+			blinkers,
+			[
+				{ transform: "scaleY(1)" },
+				{ transform: "scaleY(0.32)", offset: 0.3 },
+				{ transform: "scaleY(0.32)", offset: 0.7 },
+				{ transform: "scaleY(1)" },
+			],
+			1400,
+		);
+		play([glancer], [{ transform: "rotate(0deg)" }, { transform: "rotate(-5deg)", offset: 0.5 }, { transform: "rotate(0deg)" }], 1400);
+	}
+
+	/**
+	 * A new thinking level. Up a level the eyes perk up: a crouch, a hop with a stretch, a squashy
+	 * landing, bigger for higher levels (`strength` 0…1), while the colour moves to the new tint.
+	 * Back to the bottom they settle instead, with a slow half blink.
+	 */
+	export function perk(strength: number, calm = false) {
+		if (reduceMotion || !glancer) return;
+		if (calm) {
+			play(blinkers, [{ transform: "scaleY(1)" }, { transform: "scaleY(0.5)", offset: 0.45 }, { transform: "scaleY(1)" }], 560);
+			glancer.animate([{ translate: "0 0" }, { translate: "0 5%", offset: 0.45 }, { translate: "0 0" }], { duration: 560, easing: "ease-in-out" });
+			return;
+		}
+		const s = Math.min(Math.max(strength, 0), 1);
+		const amp = 0.06 + 0.08 * s;
+		const lift = 7 + 9 * s;
+		const r = (n: number) => Math.round(n * 1000) / 1000;
+		glancer.animate(
+			[
+				{ scale: "1 1", translate: "0 0" },
+				{ scale: `${r(1 + amp * 0.6)} ${r(1 - amp)}`, translate: "0 3%", offset: 0.18 },
+				{ scale: `${r(1 - amp * 0.5)} ${r(1 + amp * 1.4)}`, translate: `0 -${lift}%`, offset: 0.45 },
+				{ scale: `${r(1 + amp * 0.4)} ${r(1 - amp * 0.6)}`, translate: "0 1%", offset: 0.72 },
+				{ scale: "1 1", translate: "0 0" },
+			],
+			{ duration: 560, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" },
+		);
+	}
+
+	export function glance() {
+		const dx = (Math.random() < 0.5 ? -1 : 1) * eyeSize * 0.16;
+		const dy = eyeSize * (Math.random() * 0.1 - 0.05);
+		play(
+			[glancer],
+			[
+				{ transform: "translate(0, 0)" },
+				{ transform: `translate(${dx}px, ${dy}px)`, offset: 0.2 },
+				{ transform: `translate(${dx}px, ${dy}px)`, offset: 0.8 },
+				{ transform: "translate(0, 0)" },
+			],
+			1100,
+		);
+	}
+</script>
+
+<div
+	class="eyes"
+	class:still={reduceMotion}
+	class:slow
+	style:width="{width}px"
+	style:height="{box}px"
+	style:--c={look.colour}
+	style:--slow="{SLOW_MS}ms"
+	role="img"
+	aria-label={label}
+>
+	<div
+		class="pair"
+		bind:this={pair}
+		style:transform="rotate({look.tilt}deg) translate({look.gaze[0] * eyeSize}px, {look.gaze[1] * eyeSize}px)"
+	>
+		<div class="glancer" bind:this={glancer}>
+			{#each [0, 1] as side}
+				<div
+					class="eye"
+					style:left="{side === 0 ? 0 : spacing}px"
+					style:width="{box}px"
+					style:height="{box}px"
+					style:transform="rotate({look.slant[side]}deg) scale({look.scales?.[side] ?? look.scale})"
+				>
+					<div class="blinker" bind:this={blinkers[side]}>
+						<svg
+							viewBox="0 0 108 108"
+							width={box}
+							height={box}
+							style:mask-image={lidMask}
+							style:-webkit-mask-image={lidMask}
+							aria-hidden="true"
+						>
+							<defs>
+								<linearGradient id="{uid}-fill-{side}" x1="0" y1="0" x2="0" y2="1">
+									<stop offset="0%" stop-color="#FFFFFF" />
+									<stop offset="22%" stop-color="#E8FFFC" />
+									<stop offset="55%" style:stop-color={look.colour} />
+									<stop offset="100%" style:stop-color={look.colour} />
+								</linearGradient>
+								<linearGradient id="{uid}-sheen-{side}" x1="0" y1="0" x2="0" y2="1">
+									<stop offset="0%" stop-color="#fff" stop-opacity="0.95" />
+									<stop offset="100%" stop-color="#fff" stop-opacity="0" />
+								</linearGradient>
+								<filter id="{uid}-bloom-{side}" x="-70%" y="-70%" width="240%" height="240%">
+									<feGaussianBlur stdDeviation="5.5" result="b" />
+									<feMerge>
+										<feMergeNode in="b" />
+										<feMergeNode in="b" />
+										<feMergeNode in="SourceGraphic" />
+									</feMerge>
+								</filter>
+							</defs>
+
+							{#if look.shape === "rect"}
+								<g class="shape" in:morph out:morph={{ out: true }}>
+									{#if look.ring}
+										<rect x="13" y={bodyY - 7} width="82" height={bodyH + 14} rx="25" fill="none" style:stroke={look.colour} stroke-width="2" opacity="0.35" />
+									{/if}
+									<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
+									<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" fill="url(#{uid}-fill-{side})" />
+									<rect x="26" y={bodyY + 5} width="56" height={bodyH * 0.46} rx="14" fill="url(#{uid}-sheen-{side})" opacity="0.65" />
+									<ellipse cx={C - 12} cy={bodyY + 18} rx="14" ry="10" fill="#fff" opacity="0.82" />
+									<circle cx={C + 12} cy={bodyY + 24} r="3.2" fill="#fff" opacity="0.95" />
+									{#if look.tear && side === 1}
+										<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
+									{/if}
+								</g>
+							{:else if look.shape === "arc"}
+								<g class="shape" in:morph out:morph={{ out: true }}>
+									<path d={filledArc(C, 68, 74, 46, 30)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.95" />
+									<path d={filledArc(C, 68, 74, 46, 30)} fill="url(#{uid}-fill-{side})" />
+									<path d={filledArc(C - 6, 58, 30, 14, 6)} fill="#fff" opacity="0.6" />
+								</g>
+							{:else if look.shape === "heart"}
+								<g class="shape" in:morph out:morph={{ out: true }}>
+									<path d={heartPath(C, 56, 62)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
+									<path d={heartPath(C, 56, 62)} fill="url(#{uid}-fill-{side})" />
+									<ellipse cx={C - 13} cy="44" rx="9" ry="6.5" fill="#fff" opacity="0.88" />
+									<circle cx={C + 12} cy="49" r="2.8" fill="#fff" opacity="0.95" />
+								</g>
+							{:else}
+								<g class="shape" in:morph out:morph={{ out: true }}>
+									<path d={filledArc(C, 64, 72, 16, 11)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.85" />
+									<path d={filledArc(C, 64, 72, 16, 11)} fill="url(#{uid}-fill-{side})" />
+								</g>
+							{/if}
+						</svg>
+					</div>
+				</div>
+			{/each}
+		</div>
+	</div>
+
+	<div class="blush" class:on={look.blush} style:--size="{eyeSize}px" aria-hidden="true">
+		<span style:left="{box / 2 - eyeSize * 0.45}px"></span>
+		<span style:left="{spacing + box / 2 + eyeSize * 0.45}px"></span>
+	</div>
+</div>
+
+<style>
+	.eyes {
+		position: relative;
+		flex: none;
+	}
+	.pair,
+	.glancer {
+		position: absolute;
+		inset: 0;
+		transform-origin: 50% 55%;
+	}
+	.pair {
+		transition: transform 260ms ease;
+	}
+	.eye {
+		position: absolute;
+		top: 0;
+		will-change: transform;
+		transition: transform 260ms ease;
+	}
+	.blinker {
+		width: 100%;
+		height: 100%;
+		transform-origin: 50% 50%;
+	}
+	svg {
+		display: block;
+		overflow: visible;
+	}
+	.shape {
+		transform-box: view-box;
+		transform-origin: 50% 50%;
+	}
+	.slow .pair,
+	.slow .eye {
+		transition-duration: var(--slow);
+		transition-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1);
+	}
+	.slow stop,
+	.slow rect,
+	.slow path {
+		transition-duration: var(--slow);
+	}
+	.still .pair,
+	.still .eye,
+	.still svg {
+		transition: none;
+	}
+
+	/* State colours cross-fade rather than switch. */
+	stop,
+	rect,
+	path {
+		transition:
+			stop-color 320ms ease,
+			fill 320ms ease,
+			stroke 320ms ease;
+	}
+	.still stop,
+	.still rect,
+	.still path {
+		transition: none;
+	}
+
+	.blush span {
+		position: absolute;
+		top: 72%;
+		width: calc(var(--size) * 0.64);
+		height: calc(var(--size) * 0.3);
+		translate: -50% 0;
+		border-radius: 50%;
+		background: #ff8aa8;
+		filter: blur(calc(var(--size) * 0.1));
+		opacity: 0;
+		transition: opacity 300ms ease;
+		will-change: opacity;
+	}
+	.blush.on span {
+		opacity: 0.28;
+	}
+</style>
