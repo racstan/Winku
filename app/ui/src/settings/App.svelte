@@ -1336,7 +1336,7 @@
 					<div class="row">
 						<div class="label">
 							<span class="title">Automatic learning</span>
-							<span class="desc">Winku turns your corrections into lessons, tidies every 6 messages in a long conversation and tidies up its notes once a week. Off: it only saves when you ask.</span>
+							<span class="desc">Winku turns your corrections into lessons, tidies every 6 messages in a long conversation and tidies up its notes once a week. Off: none of this happens by itself, but Tidy now and Run now still work.</span>
 						</div>
 						<Switch label="Automatic learning" checked={settings.memory.learn} onchange={(v) => saveMemory({ learn: v })} />
 					</div>
