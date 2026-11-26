@@ -76,7 +76,7 @@ export function agentTools(deps: AgentToolDeps): AnyTool[] {
 				...((deps.platform ?? process.platform) === "win32" ? { shellPath: shells.bash } : {}),
 			}),
 		);
-	const desktop = deps.desktop ? desktopTools({ ...deps.desktop, requests: deps.requests }) : undefined;
+	const desktop = deps.desktop ? desktopTools({ ...deps.desktop, requests: deps.requests, replyId: deps.replyId }) : undefined;
 	tools.push(
 		openTool(home, deps.launch ?? launchDetached, deps.platform),
 		webFetchTool(deps.web ?? defaultWebDeps),

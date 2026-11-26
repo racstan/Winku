@@ -564,7 +564,7 @@ export type Request =
 	| { type: "request"; id: string; method: "screen_capture"; params: { includeImage: boolean } }
 	/** Computer use (desktop_* tools): the same window look_at_screen uses, never one of Winku's own.
 	 *  Response data: ScreenTarget; an error Response when there is no such window. */
-	| { type: "request"; id: string; method: "screen_target"; params: Record<string, never> }
+	| { type: "request"; id: string; method: "screen_target"; params: { windowId?: string } }
 	/** clipboard_read and clipboard_edit: the current clipboard. Images downscaled like screenshots
 	 *  (only when includeImage). Content carrying the formats password managers use to exclude it
 	 *  from history comes back as { kind: "private" }. Response data: ClipboardContent; an error
