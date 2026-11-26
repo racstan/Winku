@@ -1510,6 +1510,20 @@ pub fn cursor_position() -> Option<(i32, i32)> {
     (unsafe { GetCursorPos(&mut point) } != 0).then_some((point.x, point.y))
 }
 
+/// The top-level window under a screen point (physical px), or `WindowHandle(0)` when there is none.
+pub fn root_window_at(x: i32, y: i32) -> WindowHandle {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetAncestor, WindowFromPoint, GA_ROOT};
+    // SAFETY: plain Win32 calls; a null window is checked before GetAncestor.
+    unsafe {
+        let hwnd = WindowFromPoint(POINT { x, y });
+        if hwnd.is_null() {
+            return WindowHandle(0);
+        }
+        WindowHandle(GetAncestor(hwnd, GA_ROOT) as isize)
+    }
+}
+
 /// The text caret of the foreground window's thread, screen px (the middle of the caret), or
 /// None when that window shows no caret (many Chromium and custom-drawn editors don't expose one
 /// this way), or the foreground window is Winku's own. Plain `GetGUIThreadInfo`: no UI Automation,

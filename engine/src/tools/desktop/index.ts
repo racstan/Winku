@@ -32,18 +32,43 @@ const WINDOW_ID = process.platform === "win32" ? /^w-\d+$/ : /^[^\s-]\S{0,255}$/
 export const DESKTOP_GATED = new Set(["desktop_act", "desktop_press", "desktop_window"]);
 
 /**
- * Set when the shell saw the user's hands on the keyboard or mouse while a computer-use reply ran.
- * Shared by every reply's tools, because the shell reports it between tool calls.
+ * The windows the user pressed a key or clicked in while a computer-use reply ran, until the agent
+ * has looked at each again. Shared by every reply's tools, because the shell reports it between
+ * tool calls. Input in other windows (the user working alongside) touches nothing here, so it never
+ * holds the agent up.
  */
 export class Interference {
-	interfered = false;
-	mark(): void {
-		this.interfered = true;
+	private readonly windows = new Set<string>();
+	/** Input whose window the shell couldn't tell: every window counts as touched. */
+	private anywhere = false;
+
+	/** The user pressed a key or clicked in `window` (an agent-desktop id), or somewhere unknown. */
+	mark(window?: string): void {
+		if (window) this.windows.add(window);
+		else this.anywhere = true;
+	}
+
+	/** Whether the user touched this window since the agent last looked at it. */
+	touched(window: string): boolean {
+		return this.anywhere || this.windows.has(window);
+	}
+
+	/** The agent has a fresh outline of this window. */
+	looked(window: string): void {
+		this.windows.delete(window);
+		this.anywhere = false;
+	}
+
+	get interfered(): boolean {
+		return this.anywhere || this.windows.size > 0;
 	}
 }
 
 export const INTERFERENCE_NOTE =
-	"The user moved the mouse or typed while you were working, so the screen may have changed. Look again with desktop_observe before acting.";
+	"The user clicked or typed in this window while you were working, so it may have changed. Look again with desktop_observe before typing, pressing keys or other physical input here.";
+
+/** Shown first in the result of an action in a window the user touched (its fresh outline follows). */
+export const TOUCHED_NOTE = "The user clicked or typed in this window while you were working. The outline below is fresh.";
 
 export interface DesktopDeps {
 	run: DesktopRunner;
@@ -261,6 +286,7 @@ class DesktopState {
 			}
 		}
 		this.record(data, window, shown.labels);
+		this.deps.interference?.looked(window.id);
 		return { ok: true, text: shown.text };
 	}
 }
@@ -302,33 +328,6 @@ export function actionArgs(action: Action, ref: string, params: { text?: string;
 	}
 }
 
-interface GuardableTool {
-	name: string;
-	execute: (...args: any[]) => Promise<{ content: { type: string; text?: string }[] }>;
-}
-
-/**
- * After interference, the acting tools are refused until desktop_observe has looked again, and any
- * desktop result says why the screen may differ. Observing clears it.
- */
-function withInterference(tool: GuardableTool, state: Interference | undefined): GuardableTool {
-	if (!state) return tool;
-	return {
-		...tool,
-		execute: async (...args) => {
-			if (tool.name === "desktop_observe") state.interfered = false;
-			else if (state.interfered && DESKTOP_GATED.has(tool.name)) failed(INTERFERENCE_NOTE);
-			const result = await tool.execute(...args);
-			if (!state.interfered) return result;
-			const [first, ...rest] = result.content;
-			const note = { type: "text", text: first?.type === "text" ? `${INTERFERENCE_NOTE}
-
-${first.text ?? ""}` : INTERFERENCE_NOTE };
-			return { ...result, content: [note, ...(first?.type === "text" ? [] : first ? [first] : []), ...rest] };
-		},
-	};
-}
-
 function throwIfAborted(error: unknown): never {
 	if (error instanceof DesktopAborted) throw new Error("Stopped.");
 	throw error;
@@ -351,6 +350,15 @@ export interface DesktopTools {
 
 export function desktopTools(deps: DesktopDeps): DesktopTools {
 	const state = new DesktopState(deps);
+	const touched = (window: KnownWindow) => deps.interference?.touched(window.id) ?? false;
+	/**
+	 * Physical input (keystrokes, a real click, focus, window changes) waits for a fresh look at a
+	 * window the user touched. Headless ref actions don't: agent-desktop resolves the ref live and
+	 * refuses it when the control changed.
+	 */
+	const holdPhysical = (window: KnownWindow) => {
+		if (touched(window)) failed(INTERFERENCE_NOTE);
+	};
 
 	const observe = defineTool({
 		name: "desktop_observe",
@@ -421,6 +429,8 @@ export function desktopTools(deps: DesktopDeps): DesktopTools {
 					failed(`${action} needs text.`);
 				const ref = params.ref.trim();
 				const entry = state.entryFor(ref);
+				const wasTouched = touched(entry.window);
+				if (PHYSICAL.has(action)) holdPhysical(entry.window);
 				const { args, stdin } = actionArgs(action, ref, params);
 				const chars = params.text?.length ?? 0;
 				const timeoutMs = 5_000 + (action === "type" ? 30 * chars : 0) + PROCESS_MARGIN_MS;
@@ -428,10 +438,13 @@ export function desktopTools(deps: DesktopDeps): DesktopTools {
 				const label = `${ACTION_VERB[action]} ${entry.labels.get(ref) ?? ref}`;
 				if (!envelope.ok) failed(renderError(label, envelope));
 				let out = renderAction(label, envelope);
+				let looked = false;
 				if (params.observe !== false) {
 					const after = await state.observe({ window: entry.window, cap: AFTER_ACTION_CAP }, signal);
 					out += `\n\nNow:\n${after.text}`;
+					looked = after.ok;
 				}
+				if (wasTouched) out = `${looked ? TOUCHED_NOTE : INTERFERENCE_NOTE}\n\n${out}`;
 				return text(out);
 			} catch (error) {
 				throwIfAborted(error);
@@ -455,6 +468,7 @@ export function desktopTools(deps: DesktopDeps): DesktopTools {
 				const window = await state.window(params.window, signal);
 				const keys = params.keys.trim().toLowerCase();
 				if (!keys) failed("Which keys?");
+				holdPhysical(window);
 				const { envelope } = await deps.run(["press", "--headed", "--window-id", window.id, "--", keys], {
 					signal,
 					timeoutMs: 5_000 + PROCESS_MARGIN_MS,
@@ -532,6 +546,7 @@ export function desktopTools(deps: DesktopDeps): DesktopTools {
 					return text(`Launched ${data.app ?? app}, but it shows no window yet. Wait, then list windows.`);
 				}
 				const window = await state.window(params.window, signal);
+				holdPhysical(window);
 				const command = action === "focus" ? "focus-window" : action;
 				const { envelope } = await deps.run([command, "--headed", "--window-id", window.id], {
 					signal,
@@ -632,7 +647,7 @@ export function desktopTools(deps: DesktopDeps): DesktopTools {
 	};
 
 	return {
-		tools: ([observe, act, press, windows, windowTool, wait] as unknown as GuardableTool[]).map((tool) => withInterference(tool, deps.interference)) as unknown as ReturnType<typeof defineTool>[],
+		tools: [observe, act, press, windows, windowTool, wait] as unknown as ReturnType<typeof defineTool>[],
 		describe,
 		glance,
 	};

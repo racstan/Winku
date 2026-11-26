@@ -751,9 +751,9 @@ export class Engine {
 		void this.actions.start(command, setup);
 	}
 
-	/** The shell saw physical input while computer use was running: the screen may have changed. */
-	userInterference(): void {
-		this.interference.mark();
+	/** The shell saw a key or click while computer use was running: that window may have changed. */
+	userInterference(window?: string): void {
+		this.interference.mark(window);
 	}
 
 	/** Stop whatever is running: the reply and any one-off actions. */
