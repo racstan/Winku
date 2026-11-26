@@ -26,6 +26,22 @@ export interface RecalledNote {
 	similarity?: number;
 }
 
+/** How often recall sent a note and how often the reply then used it (usage.ts keeps the counts). */
+export interface Usage {
+	recalled: number;
+	used: number;
+	lastRecalled: number | null;
+	lastUsed: number | null;
+}
+
+/** Multiplier for a note's rank score: up to +25% for notes that proved useful, -15% for ones recalled often and never used. */
+export function usageMultiplier(usage: Usage | undefined): number {
+	if (!usage) return 1;
+	let m = 1 + (0.25 * Math.min(usage.used, 4)) / 4;
+	if (usage.recalled >= 3 && usage.used === 0) m *= 0.85;
+	return m;
+}
+
 /** Bump when the schema or what a row holds changes: the index is rebuilt from the files. */
 const SCHEMA = "1";
 const MODEL = "bge-small-en-v1.5";
@@ -191,22 +207,22 @@ function anchored(candidates: Candidate[], haveVectors: boolean): boolean {
 	return haveVectors && candidates.some((c) => c.similarity !== undefined && (c.inTopic ? c.similarity >= MIN_SIMILARITY_WITH_KEYWORD : c.ftsRank !== undefined && c.similarity >= MIN_SIMILARITY_WITH_KEYWORD));
 }
 
-export function rank(candidates: Candidate[], now: number, haveVectors: boolean, words: number, loose = false): Candidate[] {
+export function rank(candidates: Candidate[], now: number, haveVectors: boolean, words: number, loose = false, usage?: (id: string) => Usage | undefined): Candidate[] {
 	const best = Math.max(-1, ...candidates.map((c) => c.similarity ?? -1));
 	const beside = anchored(candidates, haveVectors);
 	const kept = candidates.filter((c) => gate(c, best, haveVectors, words, loose, beside) === undefined);
-	return kept.sort((a, b) => score(b, now) - score(a, now));
+	return kept.sort((a, b) => score(b, now, usage) - score(a, now, usage));
 }
 
 /** Rank fusion of the keyword and vector positions, lifted a little for recent and important notes. */
-function score(c: Candidate, now: number): number {
+function score(c: Candidate, now: number, usage?: (id: string) => Usage | undefined): number {
 	let rrf = 0;
 	if (c.inTopic) rrf += 1 / 60;
 	if (c.ftsRank !== undefined) rrf += 1 / (60 + c.ftsRank);
 	if (c.vecRank !== undefined) rrf += 1 / (60 + c.vecRank);
 	const ageDays = Math.max(0, (now - c.note.date) / 86_400_000);
 	const recency = 1 + 0.3 * 0.5 ** (ageDays / 60);
-	return rrf * recency * (c.note.important ? 1.3 : 1);
+	return rrf * recency * (c.note.important ? 1.3 : 1) * usageMultiplier(usage?.(c.note.id));
 }
 
 export function fit(notes: Note[], limit = RECALL_LIMIT, budget = RECALL_BUDGET_CHARS): Note[] {
@@ -250,6 +266,8 @@ export class RecallIndex {
 		private readonly path: string,
 		private embed: Embed | undefined,
 		private readonly now: () => number = Date.now,
+		/** The usage counts, read when a search ranks its candidates. */
+		private readonly usage?: () => (id: string) => Usage | undefined,
 	) {}
 
 	static pathFor(dataDir: string): string {
@@ -473,7 +491,7 @@ export class RecallIndex {
 		const found = await this.gather(text, options.timeoutMs ?? QUERY_TIMEOUT_MS);
 		if (!found) return [];
 		const exclude = options.exclude ?? new Set<string>();
-		const ranked = rank(found.candidates, this.now(), found.byMeaning, found.words, options.loose).filter((c) => !exclude.has(c.note.id));
+		const ranked = rank(found.candidates, this.now(), found.byMeaning, found.words, options.loose, this.usage?.()).filter((c) => !exclude.has(c.note.id));
 		const similarity = new Map(ranked.map((c) => [c.note.id, c.similarity]));
 		return fit(
 			ranked.map((c) => c.note),
@@ -498,7 +516,7 @@ export class RecallIndex {
 			const reason = exclude.has(c.note.id) ? "already sent earlier in this conversation" : gate(c, best, found.byMeaning, found.words, false, beside);
 			if (reason) reasons.set(c.note.id, reason);
 		}
-		const passing = rank(found.candidates, this.now(), found.byMeaning, found.words).filter((c) => !reasons.has(c.note.id));
+		const passing = rank(found.candidates, this.now(), found.byMeaning, found.words, false, this.usage?.()).filter((c) => !reasons.has(c.note.id));
 		const fitted = fitExplained(passing.map((c) => c.note));
 		for (const r of fitted) if (r.reason) reasons.set(r.note.id, r.reason);
 		const byId = new Map(found.candidates.map((c) => [c.note.id, c]));

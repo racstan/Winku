@@ -19,12 +19,13 @@ import { FAUX_PROVIDER, type FauxOptions } from "./faux.ts";
 import { CORE_FILES, type CoreKind, coreBody, coreForPrompt, coreFromBody, ensureStarterFiles, MemoryStore, memoryTools } from "./memory.ts";
 import { buildSystemPrompt, memoryBlock, type PromptInputs } from "./prompt.ts";
 import type { Command, ConfigureCommand, Event, MemoryCore, MemoryLink, MemoryOverview, MemoryPreview, ModelChoice, ModelRole, ThinkingLevel, VoiceProfileInfo } from "./protocol.ts";
-import { type Embed, formatRecalled, RecallIndex } from "./recall.ts";
+import { type Embed, formatRecalled, RecallIndex, type RecalledNote } from "./recall.ts";
 import { Replies } from "./reply.ts";
 import type { ShellRequests } from "./requests.ts";
 import { setExtensionsDataDir } from "./extensions.ts";
 import { capContextWindow, clampThinking, createRuntime, errorOf, modelInfo, providerId, resolveModel, thinkingLevels } from "./runtime.ts";
 import { NOTICE_TYPE, Thread } from "./thread.ts";
+import { lastAssistantText, MemoryUsage, replyUsedNote } from "./usage.ts";
 import { IDLE_DELAY_MS, Tidy, TURNS_PER_TIDY, type TidyModel, type TidyReason } from "./tidy.ts";
 import { cliRunner, findAgentDesktop } from "./tools/desktop/cli.ts";
 import { installImageDrop } from "./tools/images.ts";
@@ -102,6 +103,9 @@ export class Engine {
 	private memory: MemoryStore | undefined;
 	private recall: RecallIndex | undefined;
 	private tidy: Tidy | undefined;
+	private usage: MemoryUsage | undefined;
+	/** Notes recalled into prompts whose reply hasn't settled yet, with the user text: counted as used or not when it does. */
+	private pendingUse: { notes: RecalledNote[]; userText: string }[] = [];
 	/** Starts a tidy after a quiet spell (IDLE_DELAY_MS, or faux.tidyIdleMs in tests). */
 	private idleTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Counts aborts, so a prompt still searching memory knows Esc came. */
@@ -127,6 +131,7 @@ export class Engine {
 				this.emitContext();
 				this.flushTools();
 				void this.flushReload();
+				this.countUsage();
 				this.armIdleTidy();
 				this.maybeTurnsTidy();
 			},
@@ -231,8 +236,24 @@ export class Engine {
 				return false;
 			}
 			recalled = formatRecalled(notes);
+			if (notes.length && this.usage) {
+				this.usage.recordRecalled(notes.map((n) => n.id));
+				this.pendingUse.push({ notes, userText: `${command.text}${selection}` });
+			}
 		}
 		return this.replies.prompt(command, recalled);
+	}
+
+	/** A reply settled: the notes recalled for it count as used when it shares distinctive words with them. */
+	private countUsage(): void {
+		const pending = this.pendingUse;
+		this.pendingUse = [];
+		if (!pending.length || !this.usage || !this.session) return;
+		const reply = lastAssistantText(this.thread.entries());
+		if (!reply) return;
+		const used = new Set<string>();
+		for (const { notes, userText } of pending) for (const note of notes) if (replyUsedNote(note, reply, userText)) used.add(note.id);
+		this.usage.recordUsed([...used]);
 	}
 
 	private disarmIdleTidy(): void {
@@ -388,8 +409,13 @@ export class Engine {
 			this.thread = new Thread(config.dataDir);
 			const memory = new MemoryStore(config.dataDir);
 			this.memory = memory;
+			const usage = new MemoryUsage(config.dataDir);
+			this.usage = usage;
 			this.recall?.close();
-			this.recall = new RecallIndex(memory, RecallIndex.pathFor(config.dataDir), this.embed);
+			this.recall = new RecallIndex(memory, RecallIndex.pathFor(config.dataDir), this.embed, undefined, () => {
+				const map = usage.all();
+				return (id) => map[id];
+			});
 			this.tidy = new Tidy(config.dataDir, () => memory);
 			this.voice = new VoiceProfiles(config.dataDir);
 			this.thread.undoneSaves = () => memory.undone();
@@ -529,6 +555,7 @@ export class Engine {
 		const removed = this.requireMemory().forgetAll();
 		this.recall?.reset();
 		this.tidy?.reset();
+		this.usage?.reset();
 		this.emit({ type: "memory_changed", reason: "forget" });
 		return removed;
 	}
