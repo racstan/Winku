@@ -40,7 +40,21 @@ cd app && bun run check && bun run test    # UI
 cd app/src-tauri && cargo test             # shell
 ```
 
-CI runs all three on every pull request.
+CI runs all three on Linux for every pull request (see below).
+
+## How a change lands (CI on the local Gitea)
+
+CI doesn't run on GitHub Actions; it runs on the maintainer's local Gitea, whose runner has only Linux machines. Its workflow is [.gitea/workflows/ci.yml](.gitea/workflows/ci.yml), the Linux job of `.github/workflows/ci.yml` (engine typecheck and `bun test`, UI `bun run check` and `bun run test`, the motion check, `cargo fmt`, `clippy` and `cargo test` with Tauri's system packages). Gitea reads `.gitea/workflows` and ignores `.github/workflows`; keep the two Linux jobs in step when you change either. The Windows and macOS jobs in `.github/workflows/ci.yml` aren't run anywhere automatically, so check Windows by hand on a PC when a change touches it.
+
+Every change, however small, goes through its own GitHub pull request:
+
+1. Branch from an up-to-date `main`: `git switch -c <topic>`.
+2. Commit, then push the branch to both remotes: `git push -u origin <topic>` and `git push gitea <topic>`. Gitea runs CI on every pushed branch, for its head commit.
+3. Open the pull request on GitHub: `gh pr create --repo racstan/Winku`.
+4. Merge only when the Gitea run for the PR's **head commit** is green: `pwsh -File scripts/merge-when-green.ps1` waits for that run and merges (`-CheckOnly` only reports). It refuses a red run, a missing one, or one for an older commit. A new push restarts the wait, since the head commit changed.
+5. Update `main` and push it to Gitea too, so main's run stays green: `git switch main; git pull; git push gitea main`.
+
+Setting it up on a new machine: `git remote add gitea http://127.0.0.1:3030/root/Winku.git`. The Gitea repo is private; the scripts read a token from the user environment variable `GITEA_TOKEN`, and a push needs it as a header if Git has no stored login (`git -c "http.extraHeader=Authorization: token <token>" push gitea <branch>`). Run results are on Gitea under the repo's Actions tab.
 
 ## Where things are
 

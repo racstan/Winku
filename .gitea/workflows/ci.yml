@@ -25,6 +25,10 @@ jobs:
       # Tests don't need debug info: quicker build and link, smaller cache.
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_TERM_COLOR: never
+      # This PC's IPv4 route to Cloudflare is broken and the runner's containers only have IPv4,
+      # so registry.npmjs.org can't be reached from a job (bun install ends in ConnectionRefused).
+      # npmmirror serves the same packages; bun.lock pins them by hash, so nothing else changes.
+      BUN_CONFIG_REGISTRY: https://registry.npmmirror.com/
     steps:
       - uses: actions/checkout@v4
 
