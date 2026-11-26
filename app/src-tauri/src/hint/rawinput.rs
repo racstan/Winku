@@ -15,8 +15,8 @@ use windows_sys::Win32::UI::Input::{
     RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT, RIM_TYPEKEYBOARD, RIM_TYPEMOUSE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, RegisterClassW,
-    PostMessageW, SetTimer, HWND_MESSAGE, MSG, WM_APP, WM_INPUT, WM_TIMER, WNDCLASSW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, PostMessageW,
+    RegisterClassW, SetTimer, HWND_MESSAGE, MSG, WM_APP, WM_INPUT, WM_TIMER, WNDCLASSW,
 };
 
 use super::{Key, Timer};
@@ -153,16 +153,31 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
         }
         WM_INPUT => {
             let raw = read_raw(lparam as HRAWINPUT);
-            if let Some(Raw::Key { vk, down, physical, .. }) = raw {
+            if let Some(Raw::Key {
+                vk, down, physical, ..
+            }) = raw
+            {
                 if down && GUARD_ON.load(Ordering::Relaxed) {
-                    guard::input(if vk == VK_ESCAPE { Input::Esc } else { Input::Key }, physical);
+                    guard::input(
+                        if vk == VK_ESCAPE {
+                            Input::Esc
+                        } else {
+                            Input::Key
+                        },
+                        physical,
+                    );
                 }
             } else if let Some(Raw::Mouse { input, physical }) = raw {
                 if GUARD_ON.load(Ordering::Relaxed) {
                     guard::input(input, physical);
                 }
             }
-            if let Some(Raw::Key { key: Some(key), down, .. }) = raw {
+            if let Some(Raw::Key {
+                key: Some(key),
+                down,
+                ..
+            }) = raw
+            {
                 match (callbacks.on_key)(key, down) {
                     Timer::Start => {
                         SetTimer(hwnd, TIMER_ID, callbacks.delay_ms, None);
