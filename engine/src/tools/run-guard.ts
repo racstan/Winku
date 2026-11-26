@@ -27,11 +27,11 @@ export const BUDGET_NOTE = (steps: number) =>
 	`Not run: this reply has used its budget of ${steps} tool calls. Don't call more tools. Reply to the user now: what you did, what is left, and ask whether to go on.`;
 
 export const REPEAT_NUDGE = (times: number) =>
-	`You have now made this exact call ${times} times and got the same result, so repeating it isn't making progress. ` +
+	`You have now made this exact call ${times} times with the same result and nothing else changing in between, so repeating it isn't making progress. ` +
 	"Change approach (another control or tool, drill in, wait for something specific) or stop and ask the user.";
 
 export const REPEAT_STOP = (times: number) =>
-	`Not run: this exact call already came back the same way ${times - 1} times. Stop repeating it. ` +
+	`Not run: this exact call already came back the same way ${times - 1} times with nothing changing in between. Stop repeating it. ` +
 	"Reply to the user: say what you tried and what happened, and ask how to go on.";
 
 /** Snapshot ids and refs differ on every look; the same screen should read the same. */
@@ -53,14 +53,27 @@ function canonical(value: unknown): string {
 	return JSON.stringify(value) ?? "null";
 }
 
-function resultText(result: { content?: { type: string; text?: string }[] } | undefined): string {
-	return (result?.content ?? []).map((c) => (c.type === "text" ? (c.text ?? "") : `[${c.type}]`)).join("\n");
+/**
+ * The result as text for comparing outcomes. An image counts by a hash of its data, so a screenshot
+ * of a changed screen is a new outcome (look, act, look again is progress, not a repeat).
+ */
+export function resultText(result: { content?: { type: string; text?: string; data?: string }[] } | undefined): string {
+	return (result?.content ?? [])
+		.map((c) => (c.type === "text" ? (c.text ?? "") : `[${c.type} ${Bun.hash(c.data ?? "").toString(36)}]`))
+		.join("\n");
 }
 
 interface ReplyRun {
 	steps: number;
-	/** How often each call fingerprint ended with each outcome. */
-	outcomes: Map<string, Map<string, number>>;
+	/** Every call-and-outcome pair this reply has produced. */
+	seen: Set<string>;
+	/**
+	 * Per call fingerprint, how often each outcome came back since the last progress. Progress is
+	 * any call producing an outcome this reply hasn't seen: a page that is still loading, a field
+	 * that took a value. It clears these counts, so a poll repeated while things change never
+	 * builds up; only repeats with nothing changing in between do.
+	 */
+	streaks: Map<string, Map<string, number>>;
 }
 
 export class RunGuard {
@@ -74,7 +87,7 @@ export class RunGuard {
 	private current(): ReplyRun | undefined {
 		const reply = this.replyId();
 		if (reply === undefined) return undefined;
-		if (this.run?.reply !== reply) this.run = { reply, state: { steps: 0, outcomes: new Map() } };
+		if (this.run?.reply !== reply) this.run = { reply, state: { steps: 0, seen: new Set(), streaks: new Map() } };
 		return this.run.state;
 	}
 
@@ -87,25 +100,22 @@ export class RunGuard {
 				if (!run) return tool.execute(toolCallId, params, signal, onUpdate, ctx);
 				const limits = this.limits();
 				const key = `${tool.name} ${canonical(params)}`;
-				const seen = run.outcomes.get(key) ?? new Map<string, number>();
-				// A call already stuck at the limit with one outcome isn't run again.
-				const worst = Math.max(0, ...seen.values());
+				// A call already stuck at the limit with one outcome, nothing changing since, isn't run again.
+				const worst = Math.max(0, ...(run.streaks.get(key)?.values() ?? []));
 				if (limits.stopAt > 0 && worst >= limits.stopAt - 1) throw new Error(REPEAT_STOP(limits.stopAt));
 				if (limits.maxSteps > 0 && run.steps >= limits.maxSteps) throw new Error(BUDGET_NOTE(limits.maxSteps));
 				run.steps++;
-				let outcome: string;
 				let result: Awaited<ReturnType<AnyTool["execute"]>>;
 				try {
 					result = await tool.execute(toolCallId, params, signal, onUpdate, ctx);
-					outcome = `ok ${normalize(resultText(result))}`;
 				} catch (error) {
 					if (signal?.aborted) throw error;
-					outcome = `error ${normalize((error as Error)?.message ?? String(error))}`;
-					const times = this.count(run, key, seen, outcome);
-					if (limits.nudgeAt > 0 && times >= limits.nudgeAt) throw new Error(`${(error as Error)?.message ?? error}\n\n${REPEAT_NUDGE(times)}`);
+					const message = (error as Error)?.message ?? String(error);
+					const times = this.count(run, key, `error ${normalize(message)}`);
+					if (limits.nudgeAt > 0 && times >= limits.nudgeAt) throw new Error(`${message}\n\n${REPEAT_NUDGE(times)}`);
 					throw error;
 				}
-				const times = this.count(run, key, seen, outcome);
+				const times = this.count(run, key, `ok ${normalize(resultText(result))}`);
 				if (limits.nudgeAt > 0 && times >= limits.nudgeAt) {
 					const [first, ...rest] = result.content ?? [];
 					const nudge = { type: "text" as const, text: REPEAT_NUDGE(times) };
@@ -116,10 +126,17 @@ export class RunGuard {
 		};
 	}
 
-	private count(run: ReplyRun, key: string, seen: Map<string, number>, outcome: string): number {
-		const times = (seen.get(outcome) ?? 0) + 1;
-		seen.set(outcome, times);
-		run.outcomes.set(key, seen);
+	/** Record an outcome; returns how often this call came back this way since the last progress. */
+	private count(run: ReplyRun, key: string, outcome: string): number {
+		const pair = `${key}\u0000${outcome}`;
+		if (!run.seen.has(pair)) {
+			run.seen.add(pair);
+			run.streaks.clear();
+		}
+		const streak = run.streaks.get(key) ?? new Map<string, number>();
+		const times = (streak.get(outcome) ?? 0) + 1;
+		streak.set(outcome, times);
+		run.streaks.set(key, streak);
 		return times;
 	}
 }

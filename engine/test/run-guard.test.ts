@@ -101,3 +101,72 @@ test("an aborted call is passed through as it is", async () => {
 	const result = tool.execute("c1", {}, controller.signal, undefined, undefined as never);
 	await expect(result).rejects.toThrow(/^Stopped\.$/);
 });
+
+function imageTool(name: string, next: () => string): AnyTool & { runs: number } {
+	const tool = {
+		name,
+		label: name,
+		description: name,
+		parameters: {},
+		runs: 0,
+		async execute() {
+			tool.runs++;
+			return {
+				content: [
+					{ type: "text", text: "App: chrome.exe\n(A Chromium-based app: its text wasn't read.)" },
+					{ type: "image", data: next(), mimeType: "image/png" },
+				],
+				details: undefined,
+			};
+		},
+	};
+	return tool as unknown as AnyTool & { runs: number };
+}
+
+test("look_at_screen on a changing screen is progress: images count by their data", async () => {
+	const { guard: g } = guard();
+	let n = 0;
+	const changing = g.wrap(imageTool("look_at_screen", () => `pixels-${n++}`));
+	for (let i = 0; i < 10; i++) expect(await run(changing)).not.toContain("exact call");
+
+	// The very same screenshot again and again is a repeat.
+	const { guard: g2 } = guard();
+	const frozen = g2.wrap(imageTool("look_at_screen", () => "same-pixels"));
+	await run(frozen);
+	await run(frozen);
+	expect((await run(frozen)).startsWith(REPEAT_NUDGE(3))).toBe(true);
+});
+
+test("polling with the same arguments while the page changes never hits the stop", async () => {
+	const { guard: g } = guard();
+	let loaded = 0;
+	// desktop_wait with the same text, returning a fresh outline that grows as the page loads.
+	const wait = g.wrap(fakeTool("desktop_wait", () => `outline with ${loaded++} items`));
+	for (let i = 0; i < 12; i++) expect(await run(wait, { text: "Results", ms: 2000 })).not.toContain("exact call");
+});
+
+test("a plain pause between looks at a loading page isn't a repeat; with nothing changing it is", async () => {
+	const { guard: g } = guard();
+	let page = 0;
+	const pause = g.wrap(fakeTool("desktop_wait", () => "Waited 2000 ms."));
+	const observe = g.wrap(fakeTool("desktop_observe", () => `page, ${page++} rows loaded`));
+	for (let i = 0; i < 10; i++) {
+		expect(await run(pause, { ms: 2000 })).not.toContain("exact call");
+		expect(await run(observe)).not.toContain("exact call");
+	}
+
+	// The same loop on a page that never changes: nudged, then stopped.
+	const { guard: stuck } = guard();
+	const pause2 = stuck.wrap(fakeTool("desktop_wait", () => "Waited 2000 ms."));
+	const observe2 = stuck.wrap(fakeTool("desktop_observe", () => "page, 0 rows loaded"));
+	const seen: string[] = [];
+	await expect(
+		(async () => {
+			for (let i = 0; i < 10; i++) {
+				seen.push(await run(pause2, { ms: 2000 }));
+				seen.push(await run(observe2));
+			}
+		})(),
+	).rejects.toThrow(REPEAT_STOP(5));
+	expect(seen.some((text) => text.startsWith(REPEAT_NUDGE(3)))).toBe(true);
+});
