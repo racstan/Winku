@@ -101,11 +101,14 @@ export class EyeController {
 	pressure = $state(0);
 	/** The puff was let off a moment ago: the relieved look. */
 	relieved = $state(false);
+	/** The pill is being dragged: it blushes (the Held motion). */
+	held = $state(false);
 
 	readonly state: EyeState = $derived.by(() => {
 		if (this.sleeping) return "sleeping";
 		if (this.transient) return this.transient;
 		if (this.activity !== "idle") return this.activity;
+		if (this.held && this.#motion.held.on) return "embarrassed";
 		if (this.relieved) return "relieved";
 		if (this.#motion.confusion.on && this.pressure > UNEVEN_AT) return "strained";
 		return this.hovering && this.#motion.hover.on ? "hover" : "idle";
@@ -213,10 +216,21 @@ export class EyeController {
 		this.#rearm();
 	}
 
+	/** The pill was picked up (true) or dropped (false) with the mouse. Dragging moves the pointer
+	 * fast, so it never counts as shaking. */
+	setHeld(on: boolean) {
+		this.held = on;
+		if (on) {
+			this.hoverLeave();
+			this.#stopPressure();
+		}
+		this.touch();
+	}
+
 	/** The pointer, in window px (from the shell's `pointer` event). */
 	pointerAt(at: Point, now = performance.now()) {
 		if (!this.lively || !this.awake) return;
-		if (this.#motion.confusion.on && this.activity === "idle") {
+		if (this.#motion.confusion.on && this.activity === "idle" && !this.held) {
 			this.#pressure.sensitivity = this.#motion.confusion.intensity;
 			this.#pressure.sample(at.x, at.y, now);
 			this.advancePressure(now);
