@@ -90,6 +90,10 @@ async function handle(message: Command): Promise<unknown> {
 			return undefined;
 		case "memory_tidy":
 			return engine.tidyNow();
+		case "memory_consolidate":
+			return engine.consolidateNow();
+		case "memory_consolidate_undo":
+			return engine.undoConsolidation();
 		case "voice_proposal_decision":
 			return engine.voiceDecision(message.proposalId, message.accept);
 		case "voice_list":

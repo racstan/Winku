@@ -18,13 +18,14 @@ import { type ActionSetup, Actions, type OneOffAction } from "./action.ts";
 import { FAUX_PROVIDER, type FauxOptions } from "./faux.ts";
 import { CORE_FILES, type CoreKind, coreBody, coreForPrompt, coreFromBody, ensureStarterFiles, MemoryStore, memoryTools } from "./memory.ts";
 import { buildSystemPrompt, memoryBlock, type PromptInputs } from "./prompt.ts";
-import type { Command, ConfigureCommand, Event, MemoryCore, MemoryLink, MemoryOverview, MemoryPreview, ModelChoice, ModelRole, ThinkingLevel, VoiceProfileInfo } from "./protocol.ts";
+import type { Command, ConsolidateReason, ConfigureCommand, Event, MemoryCore, MemoryLink, MemoryOverview, MemoryPreview, ModelChoice, ModelRole, ThinkingLevel, VoiceProfileInfo } from "./protocol.ts";
 import { type Embed, formatRecalled, RecallIndex, type RecalledNote } from "./recall.ts";
 import { Replies } from "./reply.ts";
 import type { ShellRequests } from "./requests.ts";
 import { setExtensionsDataDir } from "./extensions.ts";
 import { capContextWindow, clampThinking, createRuntime, errorOf, modelInfo, providerId, resolveModel, thinkingLevels } from "./runtime.ts";
 import { NOTICE_TYPE, Thread } from "./thread.ts";
+import { Consolidator } from "./consolidate.ts";
 import { lastAssistantText, MemoryUsage, replyUsedNote } from "./usage.ts";
 import { IDLE_DELAY_MS, Tidy, TURNS_PER_TIDY, type TidyModel, type TidyReason } from "./tidy.ts";
 import { cliRunner, findAgentDesktop } from "./tools/desktop/cli.ts";
@@ -104,6 +105,7 @@ export class Engine {
 	private recall: RecallIndex | undefined;
 	private tidy: Tidy | undefined;
 	private usage: MemoryUsage | undefined;
+	private consolidator: Consolidator | undefined;
 	/** Notes recalled into prompts whose reply hasn't settled yet, with the user text: counted as used or not when it does. */
 	private pendingUse: { notes: RecalledNote[]; userText: string }[] = [];
 	/** Starts a tidy after a quiet spell (IDLE_DELAY_MS, or faux.tidyIdleMs in tests). */
@@ -303,6 +305,8 @@ export class Engine {
 				// A thread with no messages yet has no cache to break: give it the new memory now.
 				if (this.thread && !this.thread.entries().some((e) => e.type === "message")) await this.refreezePrompt();
 			}
+			// The weekly consolidation follows a successful tidy, in the background.
+			if (this.learnOn && this.consolidator?.due()) void this.runConsolidate("auto");
 			return changed;
 		} catch (error) {
 			const message = errorOf(error).message;
@@ -335,6 +339,7 @@ export class Engine {
 			indexed: this.recall?.stats() ?? { notes: 0, embedded: 0 },
 			lastTidy: this.tidy?.lastTidy ?? null,
 			tidying: this.tidy?.running ?? false,
+			consolidation: { running: this.consolidator?.running ?? false, lastRun: this.consolidator?.lastRun ?? null, last: this.consolidator?.last() ?? null },
 		};
 	}
 
@@ -367,6 +372,44 @@ export class Engine {
 		this.requireSession();
 		this.requireMemory().deleteNote(topic, noteId);
 		this.emit({ type: "memory_changed", reason: "edit" });
+	}
+
+	/** Run a consolidation and report it. Resolves with whether notes changed; never rejects. */
+	private async runConsolidate(reason: ConsolidateReason): Promise<boolean> {
+		const consolidator = this.consolidator;
+		if (!consolidator || consolidator.running) return false;
+		this.emit({ type: "memory_consolidate", state: "running" });
+		try {
+			const run = await consolidator.run(() => this.tidyModel(), reason);
+			const changed = !!run && !!(run.merged.length || run.rewritten.length || run.forgotten.length);
+			this.emit({ type: "memory_consolidate", state: "done", changed });
+			if (changed) await this.notesChanged("consolidate");
+			return changed;
+		} catch (error) {
+			this.emit({ type: "memory_consolidate", state: "failed", message: errorOf(error).message });
+			return false;
+		}
+	}
+
+	/** Notes changed under the index and the thread: tell Settings and rebuild the search. */
+	private async notesChanged(reason: "consolidate" | "undo"): Promise<void> {
+		this.emit({ type: "memory_changed", reason });
+		if (this.recallOn) this.recall?.warm();
+		if (this.thread && !this.thread.entries().some((e) => e.type === "message")) await this.refreezePrompt();
+	}
+
+	/** Settings "Consolidate now". */
+	async consolidateNow(): Promise<{ changed: boolean }> {
+		this.requireSession();
+		return { changed: await this.runConsolidate("manual") };
+	}
+
+	/** Settings "Undo" on the last consolidation. */
+	async undoConsolidation(): Promise<{ restored: number; skipped: number }> {
+		this.requireSession();
+		const result = this.consolidator?.undo() ?? { restored: 0, skipped: 0 };
+		await this.notesChanged("undo");
+		return result;
 	}
 
 	/** Settings "Tidy now": the current thread since its last pass, even a short one. */
@@ -417,6 +460,7 @@ export class Engine {
 				return (id) => map[id];
 			});
 			this.tidy = new Tidy(config.dataDir, () => memory);
+			this.consolidator = new Consolidator(config.dataDir, () => memory, () => usage);
 			this.voice = new VoiceProfiles(config.dataDir);
 			this.thread.undoneSaves = () => memory.undone();
 			this.systemPrompt = this.threadPrompt();
@@ -556,6 +600,7 @@ export class Engine {
 		this.recall?.reset();
 		this.tidy?.reset();
 		this.usage?.reset();
+		this.consolidator?.reset();
 		this.emit({ type: "memory_changed", reason: "forget" });
 		return removed;
 	}

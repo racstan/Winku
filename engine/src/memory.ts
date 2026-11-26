@@ -183,6 +183,15 @@ export function parseNotes(topic: string, text: string, fallbackDate: number): N
 
 /** Remove the note with this id from a topic file's text. Undefined when there is no such note. */
 export function removeNote(topic: string, text: string, id: string): string | undefined {
+	return spliceNote(topic, text, id);
+}
+
+/** Replace the note with this id by `section` (a whole "## date: title" section), in place. Undefined when there is no such note. */
+export function replaceNote(topic: string, text: string, id: string, section: string): string | undefined {
+	return spliceNote(topic, text, id, section);
+}
+
+function spliceNote(topic: string, text: string, id: string, replacement?: string): string | undefined {
 	const lines = text.replace(/\r\n/g, "\n").split("\n");
 	// Section boundaries: [start, end) line ranges, the first one possibly headless.
 	const starts: number[] = [];
@@ -202,7 +211,8 @@ export function removeNote(topic: string, text: string, id: string): string | un
 		const section = lines.slice(start, end).join("\n");
 		const [note] = parseNotes(topic, section, 0);
 		if (note?.id !== id) continue;
-		const kept = [...lines.slice(0, start), ...lines.slice(end)];
+		const put = replacement === undefined ? [] : [...replacement.trimEnd().split("\n"), ...(end < lines.length ? [""] : [])];
+		const kept = [...lines.slice(0, start), ...put, ...lines.slice(end)];
 		// Keep a blank line where the two sides meet, e.g. between the title and the next section.
 		if (start > 0 && kept[start - 1]?.trim() && kept[start]?.trim()) kept.splice(start, 0, "");
 		const out = kept.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
@@ -419,6 +429,31 @@ export class MemoryStore {
 			} catch {}
 			return parseNotes(topic, text, mtime);
 		});
+	}
+
+	/**
+	 * Write a topic file's whole text (consolidation, its undo), or remove the file when `text` is null or has
+	 * no notes left, and bring the topic's MEMORY.md line in line with it.
+	 */
+	setTopicText(slug: string, text: string | null): void {
+		mkdirSync(this.dir, { recursive: true });
+		const path = join(this.dir, `${slug}.md`);
+		const notes = text === null ? [] : parseNotes(slug, text, 0);
+		if (text === null || !notes.length) rmSync(path, { force: true });
+		else writeFileSync(path, text);
+		const index = this.index();
+		const last = notes[notes.length - 1];
+		if (last) {
+			writeFileSync(this.indexPath, updateIndex(index, slug, indexLine(last.title, slug, last.body)));
+			return;
+		}
+		const kept = index.split("\n").filter((l) => l.trim() && !(l.startsWith("- [") && l.includes(`](${slug}.md)`)));
+		writeFileSync(this.indexPath, kept.length ? `${kept.join("\n")}\n` : "");
+	}
+
+	/** A topic file's text, or null when there is none (for backups). */
+	topicText(slug: string): string | null {
+		return readOrNull(join(this.dir, `${slug}.md`));
 	}
 
 	/** Delete one note (Settings). An emptied topic file goes, with its index line. */

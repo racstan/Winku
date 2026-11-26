@@ -287,6 +287,33 @@ export interface ConfigureCommand {
 	memoryLearn?: boolean;
 }
 
+export type ConsolidateReason = "auto" | "manual";
+
+/** A note as an item of the summary Settings shows. */
+export interface ConsolidateItem {
+	topic: string;
+	title: string;
+}
+
+/** One line of engine\memory-consolidate.jsonl, and what Settings shows of the last pass. */
+export interface ConsolidateRun {
+	at: number;
+	reason: ConsolidateReason;
+	/** The folder under engine\memory-consolidate\ holding the files as they were. Empty when nothing changed. */
+	backup: string;
+	merged: { from: ConsolidateItem[]; into: ConsolidateItem }[];
+	rewritten: { from: ConsolidateItem; into: ConsolidateItem }[];
+	forgotten: ConsolidateItem[];
+	/** Ops the engine dropped, with why (unknown id, forget rule, note too long to rewrite…). */
+	refused: { op: "merge" | "rewrite" | "forget"; id: string; reason: string }[];
+}
+
+export interface ConsolidateSummary extends ConsolidateRun {
+	/** Whether Undo is still possible (the backup exists and the pass wasn't undone). */
+	undoable: boolean;
+	undone: boolean;
+}
+
 /** Which core memory file (SPEC §9). */
 export type MemoryCore = "profile" | "goals" | "recap" | "lessons";
 
@@ -302,6 +329,8 @@ export interface MemoryOverview {
 	/** When tidy last finished, ms since the epoch. */
 	lastTidy: number | null;
 	tidying: boolean;
+	/** Consolidation (SPEC §9): whether a pass is running, and the last one with its changes. */
+	consolidation: { running: boolean; lastRun: number | null; last: ConsolidateSummary | null };
 }
 
 /** Two notes in different topics that mean similar things (centred cosine of their vectors, see recall-centre.ts). */
@@ -439,6 +468,10 @@ export type Command =
 	| { type: "memory_note_delete"; id?: string; topic: string; noteId: string }
 	/** Tidy now (Settings): the current thread since its last tidy. Result data: { changed: boolean }. */
 	| { type: "memory_tidy"; id?: string }
+	/** Consolidate now (Settings). Result data: { changed: boolean }. */
+	| { type: "memory_consolidate"; id?: string }
+	/** Put the notes back as before the last consolidation, where they are unedited. Result data: { restored: number; skipped: number }. Emits memory_changed. */
+	| { type: "memory_consolidate_undo"; id?: string }
 	/** Accept writes voice\<profile>.md with the proposed content; Dismiss drops it. Result data: { written: boolean }. */
 	| { type: "voice_proposal_decision"; id?: string; proposalId: string; accept: boolean }
 	/** Result data: VoiceProfileInfo[] for the files in voice\, sorted by name. */
@@ -508,9 +541,11 @@ export type Event =
 	| { type: "memory_saved"; id?: string; saveId: string; title: string }
 	| { type: "memory_undone"; saveId: string }
 	/** Memory files changed outside a reply (tidy, Settings, undo, forget): Settings refreshes. */
-	| { type: "memory_changed"; reason: "tidy" | "edit" | "undo" | "forget" }
+	| { type: "memory_changed"; reason: "tidy" | "edit" | "undo" | "forget" | "consolidate" }
 	/** Tidy started or finished (Settings shows it). */
 	| { type: "memory_tidy"; state: "running" | "done" | "failed"; changed?: boolean; message?: string }
+	/** Consolidation started or finished (Settings shows it). */
+	| { type: "memory_consolidate"; state: "running" | "done" | "failed"; changed?: boolean; message?: string }
 	/** The model proposed a change to a voice profile (voice_propose tool). `current` is the file as it is now ("" if new). */
 	| { type: "voice_proposal"; id?: string; proposalId: string; profile: string; content: string; current: string; reason: string }
 	| { type: "error"; id?: string; errorKind: ErrorKind; message: string }
