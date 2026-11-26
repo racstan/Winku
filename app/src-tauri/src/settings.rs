@@ -659,7 +659,10 @@ mod tests {
         assert_eq!(value["voice"]["listeningPaused"], false);
         assert_eq!(value["updates"], DEFAULT_UPDATES);
         assert_eq!(value["launchAtLogin"], true);
-        assert_eq!(value["memory"], json!({ "recall": true, "tidy": true, "learn": true }));
+        assert_eq!(
+            value["memory"],
+            json!({ "recall": true, "tidy": true, "learn": true })
+        );
         let names: Vec<_> = value["actions"]
             .as_array()
             .unwrap()
@@ -734,7 +737,8 @@ mod tests {
         let saver: Settings =
             serde_json::from_value(json!({ "eyes": { "effects": "saver" } })).unwrap();
         assert!(!saver.eyes.lively());
-        let hidden: Settings = serde_json::from_value(json!({ "eyes": { "hidden": true } })).unwrap();
+        let hidden: Settings =
+            serde_json::from_value(json!({ "eyes": { "hidden": true } })).unwrap();
         assert!(!hidden.eyes.lively());
     }
 

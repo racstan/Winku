@@ -220,7 +220,10 @@ mod tests {
         let mut g = on();
         let t = Instant::now();
         assert_eq!(g.decide(Input::Key, true, t), Verdict::Interference);
-        assert_eq!(g.decide(Input::Button, true, ms(t, 3000)), Verdict::Interference);
+        assert_eq!(
+            g.decide(Input::Button, true, ms(t, 3000)),
+            Verdict::Interference
+        );
     }
 
     #[test]
@@ -229,7 +232,10 @@ mod tests {
         let t = Instant::now();
         assert_eq!(g.decide(Input::Key, true, t), Verdict::Interference);
         assert_eq!(g.decide(Input::Key, true, ms(t, 1999)), Verdict::Ignore);
-        assert_eq!(g.decide(Input::Key, true, ms(t, 2000)), Verdict::Interference);
+        assert_eq!(
+            g.decide(Input::Key, true, ms(t, 2000)),
+            Verdict::Interference
+        );
     }
 
     #[test]
@@ -240,7 +246,10 @@ mod tests {
         assert_eq!(g.decide(Input::Move(2, 1), true, t), Verdict::Ignore);
         assert_eq!(g.decide(Input::Move(3, 3), true, t), Verdict::Interference);
         // The count starts again after a report.
-        assert_eq!(g.decide(Input::Move(1, 0), true, ms(t, 5000)), Verdict::Ignore);
+        assert_eq!(
+            g.decide(Input::Move(1, 0), true, ms(t, 5000)),
+            Verdict::Ignore
+        );
     }
 
     #[test]
@@ -267,12 +276,18 @@ mod tests {
     #[test]
     fn watch_goes_on_at_the_first_desktop_tool_only() {
         let mut w = Watch::default();
-        assert_eq!(w.observe(&rec("tool_start", Some("bash"), Some("r1"))), None);
+        assert_eq!(
+            w.observe(&rec("tool_start", Some("bash"), Some("r1"))),
+            None
+        );
         assert_eq!(
             w.observe(&rec("tool_start", Some("desktop_observe"), Some("r1"))),
             Some(true)
         );
-        assert_eq!(w.observe(&rec("tool_start", Some("desktop_act"), Some("r1"))), None);
+        assert_eq!(
+            w.observe(&rec("tool_start", Some("desktop_act"), Some("r1"))),
+            None
+        );
     }
 
     #[test]
@@ -280,9 +295,17 @@ mod tests {
         for end in ["reply_end", "action_end", "error"] {
             let mut w = Watch::default();
             w.observe(&rec("tool_start", Some("desktop_act"), Some("r1")));
-            assert_eq!(w.observe(&rec(end, None, Some("r2"))), None, "{end}: another reply");
+            assert_eq!(
+                w.observe(&rec(end, None, Some("r2"))),
+                None,
+                "{end}: another reply"
+            );
             assert_eq!(w.observe(&rec(end, None, Some("r1"))), Some(false), "{end}");
-            assert_eq!(w.observe(&rec(end, None, Some("r1"))), None, "{end}: already off");
+            assert_eq!(
+                w.observe(&rec(end, None, Some("r1"))),
+                None,
+                "{end}: already off"
+            );
         }
     }
 
