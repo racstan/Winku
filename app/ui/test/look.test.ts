@@ -113,3 +113,31 @@ describe("extra mood looks", () => {
 		}
 	});
 });
+
+describe("working and worried", () => {
+	test("working: warm orange focused squint with sweat and a sweat loop", () => {
+		const look = lookFor("working", TINTS.max);
+		expect(look.colour).toBe("#FFB45C");
+		expect(look.open).toBeLessThan(0.7);
+		expect(look.slant[0]).toBeLessThan(0);
+		expect(look.slant[1]).toBeGreaterThan(0);
+		expect(look.gaze[1]).toBeGreaterThan(0);
+		expect(look.sweat).toBe(true);
+		expect(look.loop).toBe("sweat");
+	});
+	test("worried: outer corners droop, a touch wider, sweat, same colour", () => {
+		const look = lookFor("worried", TINTS.max);
+		expect(look.colour).toBe("#FFB45C");
+		expect(look.slant[0]).toBeGreaterThan(0);
+		expect(look.slant[1]).toBeLessThan(0);
+		expect(look.scale).toBeGreaterThan(1);
+		expect(look.sweat).toBe(true);
+	});
+	test("only working and worried sweat", () => {
+		for (const s of ["idle", "thinking", "speaking", "error", "drawing", "happy"] as const) expect(lookFor(s, TINTS.medium).sweat).toBe(false);
+	});
+	test("working and worried differ from each other and from thinking", () => {
+		const keys = (["working", "worried", "thinking"] as const).map((s) => JSON.stringify(lookFor(s, TINTS.medium)));
+		expect(new Set(keys).size).toBe(3);
+	});
+});

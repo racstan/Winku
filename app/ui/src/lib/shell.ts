@@ -52,6 +52,8 @@ export type UiEvent =
 	| ({ kind: "layout" } & Layout)
 	/** The hotkey prefix has been held alone (true), or that hold ended (false). */
 	| { kind: "hotkey_hint"; show: boolean }
+	/** The user touched the keyboard or mouse while Winku operated the screen (Windows). */
+	| { kind: "interference" }
 	/** A fullscreen app took focus (true) or gave it back (false); the pill is hidden meanwhile. */
 	| { kind: "fullscreen"; active: boolean }
 	/** The shell sent a scheduled task's run as a prompt with this id (#43). */

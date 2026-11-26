@@ -29,7 +29,7 @@ describe("dot field", () => {
 		expect(lit).toBe(true);
 	});
 
-	test.each(["listening", "thinking", "speaking"] as const)("%s stays 0…1 and is brightest by the eyes", (kind) => {
+	test.each(["listening", "thinking", "speaking", "working"] as const)("%s stays 0…1 and is brightest by the eyes", (kind) => {
 		let near = 0;
 		let far = 0;
 		for (const t of [0, 0.4, 0.9, 1.7]) for (const [ax, ay] of grid(bar)) {
@@ -116,5 +116,22 @@ describe("dot field", () => {
 		const behind = mix("#07080c", "#E7FFFB", alphaFor(UNDER_TEXT));
 		const ratio = (lum("#979daa") + 0.05) / (lum(behind) + 0.05);
 		expect(ratio).toBeGreaterThanOrEqual(4.5);
+	});
+});
+
+describe("working loop", () => {
+	test("working and worried share the busy scan", () => {
+		expect(dotLoopFor("working")).toBe("working");
+		expect(dotLoopFor("worried")).toBe("working");
+	});
+	test("a band lights something and the bar's far end stays dark", () => {
+		for (const t of [0, 0.6, 1.8]) {
+			expect(grid(bar).some(([ax, ay]) => loopField("working", ax, ay, t, bar) > 0.2)).toBe(true);
+			for (const ay of [-20, 0, 20]) expect(loopField("working", bar.length, ay, t, bar)).toBe(0);
+		}
+	});
+	test("it is short: only a small part of the bar is lit at once", () => {
+		const lit = grid(bar).filter(([ax, ay]) => loopField("working", ax, ay, 0.3, bar) > 0.1).length;
+		expect(lit).toBeLessThan(grid(bar).length / 4);
 	});
 });

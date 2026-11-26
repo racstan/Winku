@@ -11,8 +11,8 @@ import type { Mood } from "../../../../../engine/src/protocol.ts";
 import { gazeToward, type Point } from "./gaze.ts";
 import { afterReply, type EyeState, HeartsGate, type MoodLook, moodLook } from "./look.ts";
 
-export type Activity = "idle" | "listening" | "thinking" | "speaking" | "drawing" | "error";
-type Transient = MoodLook | "cleared" | "squint";
+export type Activity = "idle" | "listening" | "thinking" | "working" | "speaking" | "drawing" | "error";
+type Transient = MoodLook | "cleared" | "squint" | "worried";
 
 interface EyeHandle {
 	blink(): void;
@@ -192,6 +192,12 @@ export class EyeController {
 
 	noted() {
 		this.#handle?.noted();
+	}
+
+	/** The user touched the machine while Winku operated it: a brief worried look, only while working. */
+	worried() {
+		if (this.activity !== "working") return;
+		this.#flash("worried", 1500);
 	}
 
 	/** Winku sets off toward the pointer: wide eyes for the trip. */

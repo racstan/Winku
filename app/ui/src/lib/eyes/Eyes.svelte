@@ -110,7 +110,8 @@
 		[0.14, -0.02, 0.85],
 		[-0.1, 0.04, 1],
 	];
-	function loopSpec(kind: "pulse" | "bounce" | "plot"): { duration: number; frames: Keyframe[]; easing: string } {
+	function loopSpec(kind: "pulse" | "bounce" | "plot" | "sweat"): { duration: number; frames: Keyframe[]; easing: string } {
+		if (kind === "sweat") return { duration: 1800, easing: "ease-in", frames: [] };
 		if (kind === "plot")
 			return {
 				duration: 3000,
@@ -123,7 +124,7 @@
 	$effect(() => {
 		const el = pair;
 		const kind = loop;
-		if (!el || kind === "none") return;
+		if (!el || kind === "none" || kind === "sweat") return;
 		const spec = loopSpec(kind);
 		let running: Animation;
 		if (kind === "plot") {
@@ -146,6 +147,21 @@
 	// ── into and out of Drawing (SPEC §4) ──
 	// A quick half blink as the eyes pick up the pen or put it down, then a slower change of pose
 	// and colour than usual, so it reads as one gesture.
+	// The sweat drop slides down and fades about every 1.8 s, only while loops may run.
+	let drop: SVGPathElement | undefined = $state();
+	$effect(() => {
+		const el = drop;
+		if (!el || loop !== "sweat") return;
+		const a = el.animate(
+			[
+				{ translate: "0 -3px", opacity: 0.9 },
+				{ translate: "0 12px", opacity: 0, offset: 1 },
+			],
+			{ duration: loopSpec("sweat").duration, iterations: Infinity, easing: "ease-in" },
+		);
+		return () => a.cancel();
+	});
+
 	const SLOW_MS = 520;
 	let slow = $state(false);
 	let wasDrawing: boolean | null = null;
@@ -340,6 +356,9 @@
 									<rect x="26" y={bodyY + 5} width="56" height={bodyH * 0.46} rx="14" fill="url(#{uid}-sheen-{side})" opacity="0.65" />
 									<ellipse cx={C - 12} cy={bodyY + 18} rx="14" ry="10" fill="#fff" opacity="0.82" />
 									<circle cx={C + 12} cy={bodyY + 24} r="3.2" fill="#fff" opacity="0.95" />
+									{#if look.sweat && side === 0}
+										<path bind:this={drop} d="M 16 22 Q 22 34 14 40 Q 10 30 16 22 Z" fill="#7FD4FF" opacity="0.9" />
+									{/if}
 									{#if look.tear && side === 1}
 										<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
 									{/if}

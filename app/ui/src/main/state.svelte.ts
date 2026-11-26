@@ -103,6 +103,11 @@ interface ReadyInfo {
 }
 
 const UNDO_MS = 5000;
+
+/** Tools that act on the machine show the Working look; read-only ones keep Thinking (SPEC §4). */
+export function isActingTool(name: string): boolean {
+	return name.startsWith("desktop_") || name === "bash" || name === "powershell" || name === "write" || name === "edit";
+}
 /** How long the words stay in the message box after a spoken message is sent. */
 const DICTATION_LINGER_MS = 700;
 
@@ -125,6 +130,8 @@ export class MainState {
 	selectionChip: string | null = $state(null);
 	imageChip: ImageAttachment | null = $state(null);
 	toast: Toast | null = $state(null);
+	/** A computer-use reply is operating the screen: the "please don't touch" hint shows (SPEC §4). */
+	desktopTask = $state(false);
 	/** The hotkey prefix is held alone: show what each key does. */
 	hotkeyHints = $state(false);
 	/** Bumped to ask the input to take focus. */
@@ -693,6 +700,9 @@ export class MainState {
 			case "hotkey_hint":
 				this.hotkeyHints = event.show;
 				break;
+			case "interference":
+				this.eyes.worried();
+				break;
 		}
 	}
 
@@ -744,7 +754,7 @@ export class MainState {
 				break;
 			case "thinking":
 				this.busy = true;
-				this.eyes.setActivity("thinking");
+				this.eyes.setActivity(this.desktopTask ? "working" : "thinking");
 				break;
 			case "text_delta":
 				if (reply?.id === message.id) reply.text += message.delta;
@@ -769,7 +779,8 @@ export class MainState {
 				}
 				if (reply && reply.id !== message.id) break;
 				reply?.tools.push({ toolCallId: message.toolCallId, name: message.name, summary: message.summary, ok: null });
-				this.eyes.setActivity("thinking");
+				if (message.name.startsWith("desktop_")) this.desktopTask = true;
+				this.eyes.setActivity(isActingTool(message.name) ? "working" : this.desktopTask ? "working" : "thinking");
 				break;
 			case "tool_end": {
 				if (reply?.drawing?.toolCallId === message.toolCallId) {
@@ -787,6 +798,7 @@ export class MainState {
 				break;
 			}
 			case "reply_end":
+				this.desktopTask = false;
 				// A reply the user steered past (#44) ends while the new one carries on.
 				if (reply && reply.id !== message.id && !reply.done && !message.aborted) {
 					this.#spokenReplies.delete(message.id);
@@ -809,6 +821,7 @@ export class MainState {
 				if (!this.#replaceActions.has(message.id)) this.eyes.setActivity("speaking");
 				break;
 			case "action_end":
+				this.desktopTask = false;
 				if (this.#replaceActions.delete(message.id)) {
 					// The shell pastes the text; only the eyes react. A failed paste comes as
 					// action_error, so keep the text briefly to show it then.
@@ -911,6 +924,7 @@ export class MainState {
 				for (const saved of reply?.saved ?? []) if (saved.saveId === message.saveId) saved.undone = true;
 				break;
 			case "error":
+				this.desktopTask = false;
 				this.eyes.error();
 				// A replace action failed: open the bar so the error is seen.
 				if (message.id && this.#replaceActions.delete(message.id)) {

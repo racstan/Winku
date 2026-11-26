@@ -48,7 +48,7 @@
 	let stripW = $state(0);
 	/** The chips' rows (they wrap when crowded). */
 	let chipsH = $state(0);
-	const showBubble = $derived((open && (app.needsConnect || transcript || large)) || showReply || app.toast !== null || showChips);
+	const showBubble = $derived((open && (app.needsConnect || transcript || large)) || showReply || app.toast !== null || app.desktopTask || showChips);
 	const above = $derived(app.layout.above);
 	// Scrolled back through the conversation over the reply bubble: the bar and bubble widen to
 	// read it, and narrow again back at the end.
@@ -190,6 +190,9 @@
 					<div class="bubble transcript"><TranscriptList {app} items={app.transcript} /></div>
 				{:else if showReply && app.reply}
 					<div class="bubble reply-box" class:resting={!open}><ReplyBubble {app} reply={app.reply} max={bubbleMax - (showChips ? chipsH + 6 : 0)} bind:browsing /></div>
+				{/if}
+				{#if app.desktopTask}
+					<div class="bubble toast hands-off" role="status"><span>Working on your screen. Please don't touch. Esc to stop.</span></div>
 				{/if}
 				{#if app.toast}
 					<div class="bubble toast" role="status" in:pop={{ y: above ? 6 : -6, duration: 240 }}>

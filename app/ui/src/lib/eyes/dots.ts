@@ -63,10 +63,11 @@ export interface Field {
 	eyes?: number;
 }
 
-export type DotLoop = "listening" | "thinking" | "speaking" | "drawing";
+export type DotLoop = "listening" | "thinking" | "working" | "speaking" | "drawing";
 export type DotBurst = "happy" | "hearts" | "surprised" | "sad" | "error" | "cleared" | "level" | "calm";
 
 export function dotLoopFor(state: EyeState): DotLoop | null {
+	if (state === "working" || state === "worried") return "working";
 	return state === "listening" || state === "thinking" || state === "speaking" || state === "drawing" ? state : null;
 }
 
@@ -157,6 +158,13 @@ export function loopField(kind: DotLoop, ax: number, ay: number, t: number, f: F
 		case "thinking": {
 			const n = noise(ax / 16 - t * 1.1, ay / 10 + t * 0.25);
 			return clamp(smooth(0.55, 0.82, n) * falloff(ax, f) * grain(ax, ay));
+		}
+		// Busy: a short bright band of dots scans back and forth along the bar.
+		case "working": {
+			const span = Math.max(f.length, 1);
+			const phase = (t / 2.4) % 1;
+			const front = (phase < 0.5 ? phase * 2 : 2 - phase * 2) * span;
+			return clamp(Math.exp(-(((ax - front) / 9) ** 2)) * falloff(ax, f) ** 0.6 * grain(ax, ay));
 		}
 		// Talking: columns of dots rise and fall like a voice meter.
 		case "speaking": {

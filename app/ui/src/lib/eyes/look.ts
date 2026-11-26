@@ -5,6 +5,8 @@ export type EyeState =
 	| "idle"
 	| "listening"
 	| "thinking"
+	| "working"
+	| "worried"
 	| "speaking"
 	| "happy"
 	| "hearts"
@@ -60,6 +62,8 @@ export const TINTS: Record<ThinkingLevel, string> = {
 const STATE_COLOURS: Partial<Record<EyeState, string>> = {
 	listening: "#4CFFE3",
 	thinking: "#FFD56A",
+	working: "#FFB45C",
+	worried: "#FFB45C",
 	speaking: "#C9B8FF",
 	error: "#FF8B82",
 	cleared: "#E7FFFB",
@@ -87,8 +91,10 @@ export interface Look {
 	blush: boolean;
 	ring: boolean;
 	tear: boolean;
+	/** A sweat drop beside one eye (Working, Worried). */
+	sweat: boolean;
 	/** Continuous loop, only while the bar is showing and motion is allowed. */
-	loop: "none" | "pulse" | "bounce" | "plot";
+	loop: "none" | "pulse" | "bounce" | "plot" | "sweat";
 }
 
 export function lookFor(state: EyeState, tint: string): Look {
@@ -103,6 +109,7 @@ export function lookFor(state: EyeState, tint: string): Look {
 		blush: false,
 		ring: false,
 		tear: false,
+		sweat: false,
 		loop: "none",
 	};
 	switch (state) {
@@ -110,6 +117,12 @@ export function lookFor(state: EyeState, tint: string): Look {
 			return { ...base, scale: 1.12, ring: true, loop: "pulse" };
 		case "thinking":
 			return { ...base, tilt: -13, slant: [-4, 6], gaze: [0.12, -0.13] };
+		case "working":
+			// Focused squint: lids lowered, inner corners down, gaze on the work; a drop of sweat.
+			return { ...base, open: 0.6, slant: [-7, 7], gaze: [0, 0.1], sweat: true, loop: "sweat" };
+		case "worried":
+			// Outer corners droop, a touch wider, a glance aside.
+			return { ...base, scale: 1.08, slant: [12, -12], gaze: [-0.12, 0.04], sweat: true, loop: "sweat" };
 		case "speaking":
 			return { ...base, loop: "bounce" };
 		case "happy":
