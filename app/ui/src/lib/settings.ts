@@ -62,6 +62,8 @@ export interface Settings {
 		effects: EyeEffects;
 		/** One switch and tuning multipliers per eye motion (SPEC §4). */
 		motion: Motion;
+		/** The eyes fall asleep after 10 idle minutes; off by default. */
+		sleepWhenIdle: boolean;
 		/** Lively: sleeping eyes wake when the pointer comes near the pill. */
 		wakeOnHover: boolean;
 		/** Logical px, 0–200: how near counts. */

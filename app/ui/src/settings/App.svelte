@@ -1768,6 +1768,12 @@
 					{/each}
 					<div class="motion">
 						<div class="row">
+							<div class="label"><span class="title">Sleep when idle</span><span class="desc">After 10 minutes with nothing happening the eyes close and sleep. Off: they stay awake.</span></div>
+							<Switch label="Sleep when idle" checked={settings.eyes.sleepWhenIdle} onchange={(v) => save({ eyes: { ...settings!.eyes, sleepWhenIdle: v } })} />
+						</div>
+					</div>
+					<div class="motion">
+						<div class="row">
 							<div class="label"><span class="title">Wake when the pointer comes near</span><span class="desc">Sleeping eyes wake as the pointer nears the pill. In Battery saver they wake only when the pointer is right on the eyes.</span></div>
 							<Switch label="Wake when the pointer comes near" checked={settings.eyes.wakeOnHover} onchange={(v) => save({ eyes: { ...settings!.eyes, wakeOnHover: v } })} />
 						</div>

@@ -129,6 +129,8 @@ pub struct Eyes {
     pub effects: String,
     /// One switch and three tuning multipliers per eye motion (SPEC §4, Settings > Eyes > Motion).
     pub motion: Motion,
+    /// The eyes fall asleep after 10 idle minutes (off by default: they stay awake).
+    pub sleep_when_idle: bool,
     /// Lively: sleeping eyes wake when the pointer comes within `wake_distance` of the pill.
     pub wake_on_hover: bool,
     /// Logical px, 0-200; anything else reads as the default, 48.
@@ -266,6 +268,7 @@ impl Default for Eyes {
             positions: BTreeMap::new(),
             effects: "lively".into(),
             motion: Motion::default(),
+            sleep_when_idle: false,
             wake_on_hover: true,
             wake_distance: DEFAULT_WAKE_DISTANCE,
             fps: DEFAULT_FPS,
@@ -801,7 +804,7 @@ mod tests {
                 "effects": "lively", "motion": Value::Object(
                     motion.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
                 ),
-                "wakeOnHover": true, "wakeDistance": 48.0, "fps": 30,
+                "sleepWhenIdle": false, "wakeOnHover": true, "wakeDistance": 48.0, "fps": 30,
                 "autoCollapse": true, "collapseSeconds": 180
             })
         );

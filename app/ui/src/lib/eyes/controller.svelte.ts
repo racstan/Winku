@@ -35,6 +35,8 @@ export interface EffectSettings {
 	effects: "lively" | "saver";
 	motion: Motion;
 	hidden: boolean;
+	/** Fall asleep after `SLEEP_AFTER_MS` idle; off (or left out) keeps them awake. */
+	sleepWhenIdle?: boolean;
 }
 
 const SLEEP_AFTER_MS = 10 * 60_000;
@@ -134,6 +136,7 @@ export class EyeController {
 	#microResetTimer: ReturnType<typeof setTimeout> | undefined;
 	#hoverTimer: ReturnType<typeof setTimeout> | undefined;
 	#pressureTimer: ReturnType<typeof setTimeout> | undefined;
+	#sleepWhenIdle = false;
 	#relievedTimer: ReturnType<typeof setTimeout> | undefined;
 	readonly #pressure = new Pressure();
 	#caretUntil = 0;
@@ -161,6 +164,7 @@ export class EyeController {
 		this.sleeping = false;
 		if (wasAsleep) this.#rearm();
 		clearTimeout(this.#sleepTimer);
+		if (!this.#sleepWhenIdle) return;
 		this.#sleepTimer = setTimeout(() => {
 			if (this.activity === "idle") {
 				this.sleeping = true;
@@ -185,6 +189,9 @@ export class EyeController {
 		this.#effects = fx.effects;
 		this.#hidden = fx.hidden;
 		this.#motion = fx.motion;
+		this.#sleepWhenIdle = fx.sleepWhenIdle === true;
+		// Switched off while asleep: wake up; switched on: start the countdown.
+		this.touch();
 		if (!this.lively || !fx.motion.pointer.on) this.#resetGaze();
 		if (!fx.motion.micro.on) this.#clearMicro();
 		if (!fx.motion.hover.on) this.hoverLeave();
