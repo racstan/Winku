@@ -249,7 +249,7 @@ export function createMockShell(): ShellImpl {
 					{ name: "work", summary: "Work: clear, polite, no slang" },
 				];
 			case "memory_forget_all":
-				Object.assign(memory, { profile: "", goals: "", recap: "", notes: [], indexed: { notes: 0, embedded: 0 }, lastTidy: null });
+				Object.assign(memory, { profile: "", goals: "", lessons: "", recap: "", notes: [], indexed: { notes: 0, embedded: 0 }, lastTidy: null, consolidation: { running: false, lastRun: null, last: null } });
 				return { removed: 4 };
 			case "memory_overview":
 				return structuredClone(memory);
@@ -270,6 +270,31 @@ export function createMockShell(): ShellImpl {
 						resolve({ changed: false });
 					}, 1500),
 				);
+			case "memory_consolidate":
+				return new Promise((resolve) =>
+					setTimeout(() => {
+						const at = Date.now();
+						memory.consolidation = {
+							running: false,
+							lastRun: at,
+							last: {
+								at,
+								reason: "manual",
+								backup: "mock",
+								merged: [{ from: [{ topic: "food", title: "Coffee" }, { topic: "food", title: "Coffee, decaf" }], into: { topic: "food", title: "Coffee" } }],
+								rewritten: [],
+								forgotten: [],
+								refused: [],
+								undoable: true,
+								undone: false,
+							},
+						};
+						resolve({ changed: true });
+					}, 1500),
+				);
+			case "memory_consolidate_undo":
+				if (memory.consolidation.last) memory.consolidation.last = { ...memory.consolidation.last, undoable: false, undone: true };
+				return { restored: 1, skipped: 0 };
 			case "voice_proposal_decision":
 				return { written: message.accept };
 			default:
@@ -384,10 +409,11 @@ export function createMockShell(): ShellImpl {
 	const memoryModel = { id: "bge-small-en-v1.5", kind: "embed", name: "bge-small-en-v1.5", sizeMb: 34, installed: !params.has("nomodel") };
 	const day = 86_400_000;
 	const memory: MemoryOverview = params.has("nomemory")
-		? { profile: "", goals: "", recap: "", notes: [], indexed: { notes: 0, embedded: 0 }, lastTidy: null, tidying: false }
+		? { profile: "", goals: "", lessons: "", recap: "", notes: [], indexed: { notes: 0, embedded: 0 }, lastTidy: null, tidying: false, consolidation: { running: false, lastRun: null, last: null } }
 		: {
 				profile: "- Lives in Lisbon, works from home\n- Has a dog called Biscuit who needs a walk at six\n- Writes TypeScript and Rust; prefers Bun\n- Likes short answers with the command first",
 				goals: "- Ship Winku 0.2 with memory by Friday\n- Run a half marathon in March",
+				lessons: "- Gives the command first, explanation only if asked\n- Uses British spelling in work mail",
 				recap: "Planned the 0.2 release: memory is the main item, the settings page needs a notes list, screenshots still to do.",
 				notes: [
 					{ id: "n1", topic: "work", title: "Release checklist", date: now - 2 * day, preview: "Bump versions in three places, tag, then let the release workflow sign and upload the installers.", important: true },
@@ -400,6 +426,7 @@ export function createMockShell(): ShellImpl {
 				indexed: { notes: 5 + MAP_NOTES.length, embedded: 5 + MAP_NOTES.length },
 				lastTidy: now - 12 * 60_000,
 				tidying: false,
+				consolidation: { running: false, lastRun: now - 3 * day, last: null },
 			};
 	const downloading = new Set<string>();
 	const download = (id: string) => {

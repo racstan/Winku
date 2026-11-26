@@ -183,6 +183,8 @@ pub struct Memory {
     pub recall: bool,
     /// The engine tidies the notes now and then (merges duplicates, drops stale ones).
     pub tidy: bool,
+    /// Automatic learning: lessons from tidy, a tidy every few messages and a weekly consolidation.
+    pub learn: bool,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -192,6 +194,7 @@ impl Default for Memory {
         Self {
             recall: true,
             tidy: true,
+            learn: true,
             extra: Extra::new(),
         }
     }
@@ -429,6 +432,7 @@ impl Settings {
             "defaultVoiceProfile": self.voice_profiles.default,
             "memoryRecall": self.memory.recall,
             "memoryTidy": self.memory.tidy,
+            "memoryLearn": self.memory.learn,
         });
         if let Some(key) = api_key {
             message["apiKey"] = json!(key);
@@ -655,7 +659,7 @@ mod tests {
         assert_eq!(value["voice"]["listeningPaused"], false);
         assert_eq!(value["updates"], DEFAULT_UPDATES);
         assert_eq!(value["launchAtLogin"], true);
-        assert_eq!(value["memory"], json!({ "recall": true, "tidy": true }));
+        assert_eq!(value["memory"], json!({ "recall": true, "tidy": true, "learn": true }));
         let names: Vec<_> = value["actions"]
             .as_array()
             .unwrap()
@@ -686,6 +690,7 @@ mod tests {
         let partial: Settings = serde_json::from_str(r#"{"memory": {"tidy": false}}"#).unwrap();
         assert!(partial.memory.recall);
         assert!(!partial.memory.tidy);
+        assert!(partial.memory.learn, "learning is on unless turned off");
     }
 
     #[test]
@@ -829,6 +834,7 @@ mod tests {
         assert_eq!(message["defaultVoiceProfile"], "casual");
         assert_eq!(message["memoryRecall"], true);
         assert_eq!(message["memoryTidy"], true);
+        assert_eq!(message["memoryLearn"], true);
         settings.memory.recall = false;
         let off = settings
             .configure_command(Path::new("/d"), None, None)

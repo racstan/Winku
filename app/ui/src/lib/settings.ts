@@ -69,6 +69,8 @@ export interface Settings {
 		recall: boolean;
 		/** Update the profile, goals and recap in the background (SPEC §9 Tidy). */
 		tidy: boolean;
+		/** Automatic learning: lessons from tidy, a tidy every 6 messages, weekly consolidation (SPEC §9). */
+		learn: boolean;
 	};
 	updates: UpdateMode;
 	launchAtLogin: boolean;

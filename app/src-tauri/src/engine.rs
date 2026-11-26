@@ -285,7 +285,7 @@ enum Route {
 fn for_settings(record: &Value) -> bool {
     matches!(
         record["type"].as_str(),
-        Some("memory_changed" | "memory_tidy" | "memory_saved")
+        Some("memory_changed" | "memory_tidy" | "memory_consolidate" | "memory_saved")
     )
 }
 
@@ -524,7 +524,12 @@ mod tests {
 
     #[test]
     fn settings_hears_memory_events() {
-        for kind in ["memory_changed", "memory_tidy", "memory_saved"] {
+        for kind in [
+            "memory_changed",
+            "memory_tidy",
+            "memory_consolidate",
+            "memory_saved",
+        ] {
             assert!(for_settings(&json!({ "type": kind })), "{kind}");
         }
         for kind in ["text_delta", "reply_end", "context"] {

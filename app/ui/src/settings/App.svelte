@@ -145,12 +145,14 @@
 	/** The search model's download, 0…1, while it runs. */
 	let memoryDownload = $state<number | null>(null);
 	let memoryError = $state("");
-	/** Profile, goals and recap as edited; a field being typed in isn't overwritten by a reload. */
-	let cores: Record<MemoryCore, string> = $state({ profile: "", goals: "", recap: "" });
+	/** Profile, goals, lessons and recap as edited; a field being typed in isn't overwritten by a reload. */
+	let cores: Record<MemoryCore, string> = $state({ profile: "", goals: "", lessons: "", recap: "" });
 	let editingCore = $state<MemoryCore | null>(null);
 	const coreTimers: Partial<Record<MemoryCore, ReturnType<typeof setTimeout>>> = {};
 	let tidying = $state(false);
 	let tidyNote = $state("");
+	let consolidating = $state(false);
+	let consolidateNote = $state("");
 	let allNotes = $state(false);
 	const NOTES_SHOWN = 6;
 	const notesShown = $derived(memory ? (allNotes ? memory.notes : memory.notes.slice(0, NOTES_SHOWN)) : []);
@@ -302,6 +304,10 @@
 			else if (m.type === "memory_tidy") {
 				tidying = m.state === "running";
 				if (m.state === "failed") tidyNote = m.message ? `The last tidy failed: ${m.message}` : "The last tidy failed.";
+				if (m.state === "done") void loadMemory();
+			} else if (m.type === "memory_consolidate") {
+				consolidating = m.state === "running";
+				if (m.state === "failed") consolidateNote = m.message ? `The last tidy-up failed: ${m.message}` : "The last tidy-up failed.";
 				if (m.state === "done") void loadMemory();
 			}
 		});
@@ -574,6 +580,7 @@
 		confirmForget = false;
 		forgetResult = removed === 1 ? "Forgot 1 file." : `Forgot ${removed} files.`;
 		tidyNote = "";
+		consolidateNote = "";
 		await loadMemory();
 	}
 
@@ -588,7 +595,8 @@
 		if (notesView === "map") await loadLinks();
 		memory = overview;
 		tidying = overview.tidying;
-		for (const which of ["profile", "goals", "recap"] as const) {
+		consolidating = overview.consolidation.running;
+		for (const which of ["profile", "goals", "lessons", "recap"] as const) {
 			if (editingCore !== which && coreTimers[which] === undefined) cores[which] = overview[which];
 		}
 	}
@@ -678,6 +686,31 @@
 		}
 	}
 
+	async function consolidateNow() {
+		consolidating = true;
+		consolidateNote = "";
+		try {
+			const { changed } = await shell.call<{ changed: boolean }>({ type: "memory_consolidate" });
+			consolidateNote = changed ? "" : "Nothing to merge, rewrite or forget.";
+		} catch (e) {
+			consolidateNote = `The tidy-up failed: ${String(e)}`;
+		} finally {
+			consolidating = false;
+			await loadMemory();
+		}
+	}
+
+	async function undoConsolidation() {
+		consolidateNote = "";
+		try {
+			const { restored, skipped } = await shell.call<{ restored: number; skipped: number }>({ type: "memory_consolidate_undo" });
+			consolidateNote = skipped ? `Put back ${restored} ${restored === 1 ? "file" : "files"}; ${skipped} you edited since ${skipped === 1 ? "was" : "were"} left alone.` : "Put the notes back.";
+		} catch (e) {
+			consolidateNote = String(e);
+		}
+		await loadMemory();
+	}
+
 	async function downloadMemoryModel() {
 		memoryError = "";
 		memoryDownload = 0;
@@ -703,7 +736,36 @@
 		if (tidyNote) return tidyNote;
 		const last = memory?.lastTidy;
 		const when = last ? ` Last done ${ago(last)}.` : "";
-		return `When a conversation goes quiet or is cleared, the Quick actions model updates your profile, goals and recap.${when}`;
+		return `When a conversation goes quiet, is cleared or runs long, the Quick actions model updates your profile, goals, lessons and recap.${when}`;
+	}
+
+	function plural(n: number, one: string, many: string): string {
+		return `${n} ${n === 1 ? one : many}`;
+	}
+
+	/** The last consolidation as a sentence, or how it works when there is none. */
+	function consolidateLine(): string {
+		if (consolidating) return "Tidying up notes…";
+		if (consolidateNote) return consolidateNote;
+		const last = memory?.consolidation.last;
+		if (!last) return "About once a week Winku merges notes that say the same thing, rewrites out-of-date ones and forgets stale ones.";
+		const parts: string[] = [];
+		if (last.merged.length) parts.push(`merged ${plural(last.merged.reduce((n, m) => n + m.from.length, 0), "note", "notes")} into ${last.merged.length}`);
+		if (last.rewritten.length) parts.push(`rewrote ${last.rewritten.length}`);
+		if (last.forgotten.length) parts.push(`forgot ${last.forgotten.length}`);
+		const what = parts.length ? parts.join(", ") : "changed nothing";
+		return `Last ran ${ago(last.at)}${last.reason === "manual" ? " (by you)" : ""}: ${what}.${last.undone ? " Undone." : ""}`;
+	}
+
+	/** What the last consolidation did, note by note. */
+	function consolidateChanges(): string[] {
+		const last = memory?.consolidation.last;
+		if (!last || last.undone) return [];
+		return [
+			...last.merged.map((m) => `Merged ${m.from.map((n) => `"${n.title}"`).join(" + ")} into "${m.into.title}"`),
+			...last.rewritten.map((r) => `Rewrote "${r.from.title}"`),
+			...last.forgotten.map((f) => `Forgot "${f.title}"`),
+		];
 	}
 
 	/** Notes are dated by the day: "today", "yesterday", "3 days ago", or a date. */
@@ -1271,6 +1333,29 @@
 							<Switch label="Keep memory up to date" checked={settings.memory.tidy} onchange={(v) => saveMemory({ tidy: v })} />
 						</div>
 					</div>
+					<div class="row">
+						<div class="label">
+							<span class="title">Automatic learning</span>
+							<span class="desc">Winku turns your corrections into lessons, tidies every 6 messages in a long conversation and tidies up its notes once a week. Off: it only saves when you ask.</span>
+						</div>
+						<Switch label="Automatic learning" checked={settings.memory.learn} onchange={(v) => saveMemory({ learn: v })} />
+					</div>
+					<div class="row">
+						<div class="label"><span class="title">Tidy up notes</span><span class="desc">{consolidateLine()}</span></div>
+						<div class="inline end">
+							{#if memory?.consolidation.last?.undoable}
+								<button type="button" class="btn" disabled={consolidating} onclick={undoConsolidation}>Undo</button>
+							{/if}
+							<button type="button" class="btn" disabled={consolidating || !memory} onclick={consolidateNow}>Run now</button>
+						</div>
+					</div>
+					{#if consolidateChanges().length}
+						<ul class="changes" aria-label="What the last tidy-up changed">
+							{#each consolidateChanges().slice(0, 8) as change (change)}
+								<li>{change}</li>
+							{/each}
+						</ul>
+					{/if}
 				</div>
 				{#if memoryError}
 					<p class="message bad" role="alert">{memoryError}</p>
@@ -1289,6 +1374,19 @@
 								onfocus={() => (editingCore = "profile")}
 								onblur={() => flushCore("profile")}
 								oninput={(e) => editCore("profile", e.currentTarget.value)}
+							></textarea>
+						</div>
+						<div class="row stack">
+							<div class="label"><span class="title">Lessons</span><span class="desc">How you like to be helped, one per line. Winku learns these from your corrections and follows them.</span></div>
+							<textarea
+								rows="3"
+								aria-label="Lessons"
+								spellcheck="false"
+								placeholder="Nothing yet. Winku adds one when you correct it, or write your own."
+								value={cores.lessons}
+								onfocus={() => (editingCore = "lessons")}
+								onblur={() => flushCore("lessons")}
+								oninput={(e) => editCore("lessons", e.currentTarget.value)}
 							></textarea>
 						</div>
 						<div class="row stack">
@@ -1879,6 +1977,14 @@
 		line-height: 1.45;
 		text-wrap: pretty;
 	}
+	.changes {
+		margin: 0;
+		padding: 8px 16px 8px 34px;
+		color: var(--muted);
+		font-size: 13px;
+		line-height: 1.5;
+	}
+
 	.empty {
 		color: var(--muted);
 		font-size: 13px;
