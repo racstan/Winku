@@ -1484,6 +1484,88 @@ pub fn move_window(window: WindowHandle, x: i32, y: i32) -> bool {
     }
 }
 
+/// Whether `window` is minimized, off every display, and how much of it the visible top-level
+/// windows above it cover (`super::covered_percent`). Win32 and DWM calls only. None when the
+/// window is gone.
+pub fn window_health(window: WindowHandle) -> Option<super::WindowHealth> {
+    use super::{covered_percent, Rect, WindowHealth};
+    use windows_sys::Win32::Graphics::Dwm::DWMWA_CLOAKED;
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromRect, MONITOR_DEFAULTTONULL};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindow, GetWindowLongPtrW, IsWindowVisible, GWL_EXSTYLE, GW_HWNDPREV, WS_EX_LAYERED,
+        WS_EX_TRANSPARENT,
+    };
+    let hwnd = window.0 as HWND;
+    let frame = |hwnd: HWND| -> Option<Rect> {
+        // SAFETY: the out-pointer is a live RECT; a stale HWND makes the call fail.
+        unsafe {
+            let mut rect: RECT = std::mem::zeroed();
+            (GetWindowRect(hwnd, &mut rect) != 0).then_some(Rect {
+                left: rect.left,
+                top: rect.top,
+                right: rect.right,
+                bottom: rect.bottom,
+            })
+        }
+    };
+    let cloaked = |hwnd: HWND| -> bool {
+        let mut value = 0u32;
+        // SAFETY: the out-pointer is a live u32 of the size passed.
+        unsafe {
+            windows_sys::Win32::Graphics::Dwm::DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED as u32,
+                (&mut value as *mut u32).cast(),
+                std::mem::size_of::<u32>() as u32,
+            ) == 0
+                && value != 0
+        }
+    };
+    // SAFETY: plain Win32 calls on window handles; stale handles make them fail, not crash.
+    unsafe {
+        if IsWindow(hwnd) == 0 {
+            return None;
+        }
+        let rect = frame(hwnd)?;
+        let minimized = IsIconic(hwnd) != 0;
+        let win_rect = RECT {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+        };
+        let offscreen = !minimized && MonitorFromRect(&win_rect, MONITOR_DEFAULTTONULL).is_null();
+        let mut above = Vec::new();
+        let mut next = GetWindow(hwnd, GW_HWNDPREV);
+        // Walk up the z-order; a few hundred windows at most.
+        for _ in 0..512 {
+            if next.is_null() {
+                break;
+            }
+            // Click-through and layered windows are usually overlays that hide nothing.
+            let ex = GetWindowLongPtrW(next, GWL_EXSTYLE) as u32;
+            let overlay = ex & (WS_EX_TRANSPARENT | WS_EX_LAYERED) != 0;
+            if IsWindowVisible(next) != 0 && IsIconic(next) == 0 && !overlay && !cloaked(next) {
+                if let Some(r) = frame(next) {
+                    if r.right > r.left && r.bottom > r.top {
+                        above.push(r);
+                    }
+                }
+            }
+            next = GetWindow(next, GW_HWNDPREV);
+        }
+        Some(WindowHealth {
+            minimized,
+            offscreen,
+            covered_percent: if minimized {
+                0
+            } else {
+                covered_percent(rect, &above)
+            },
+        })
+    }
+}
+
 /// `window`'s rectangle on screen (x, y, width, height), physical px.
 pub fn window_rect(window: WindowHandle) -> Option<(i32, i32, i32, i32)> {
     // SAFETY: the out-pointer is a live RECT; a stale HWND makes the call fail.

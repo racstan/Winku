@@ -667,6 +667,12 @@ export interface ScreenTarget {
 	 * process and title (`list-windows`).
 	 */
 	pid?: number;
+	/** Windows: the window is minimized. */
+	minimized?: boolean;
+	/** Windows: no part of the window is on any display. */
+	offscreen?: boolean;
+	/** Windows: how much of the window (0 to 100) other windows cover. */
+	coveredPercent?: number;
 }
 
 export type OutboundMessage = Event | Result | Request;
