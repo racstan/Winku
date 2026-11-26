@@ -45,6 +45,10 @@ export interface Settings {
 		followPointer: boolean;
 		/** Lively only, Windows: glance at the caret while typing in another app. */
 		lookAtTyping: boolean;
+		/** Fold the open bar to the pill after `collapseMinutes` with nothing happening (SPEC §3). */
+		autoCollapse: boolean;
+		/** 1–30. */
+		collapseMinutes: number;
 	};
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";

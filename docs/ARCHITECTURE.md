@@ -181,7 +181,9 @@ Owned by the shell (`app/src-tauri/src/settings.rs`); the TypeScript mirror is `
   "eyes": { "hidden": false, "size": "small", "positions": {},     // size: small | medium | large; positions keyed by monitor-layout signature
             "effects": "lively",                                    // lively | saver ("Battery saver": original still-when-hidden budget)
             "followPointer": true,                                  // Lively only: gaze eases toward the pointer
-            "lookAtTyping": true },                                 // Lively only, Windows: glance at the caret while typing elsewhere
+            "lookAtTyping": true,                                   // Lively only, Windows: glance at the caret while typing elsewhere
+            "autoCollapse": true,                                   // fold the open bar to the pill after collapseMinutes idle
+            "collapseMinutes": 3 },                                 // 1-30; out of range reads as 3
   "voice": { "stt": "moonshine-base", "tts": "supertonic", "ttsVoice": 5, "ttsSteps": 8, "ttsSpeed": 1.05, "osVoice": null, "reply": "mirror", "say": "enough", "listeningPaused": false },
   "memory": { "recall": true, "tidy": true, "learn": true },   // sent to the engine as memoryRecall / memoryTidy / memoryLearn
   "updates": "auto",                      // "auto" | "notify" | "off"

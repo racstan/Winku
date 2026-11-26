@@ -899,6 +899,13 @@
 		history.replaceState(null, "", `#${id}`);
 		content?.scrollTo(0, 0);
 	}
+
+	/** Auto-collapse minutes on offer (1–30), plus a value set in the file that isn't one of them. */
+	function collapseOptions(current: number): SelectOption<number>[] {
+		const minutes = [1, 2, 3, 5, 10, 15, 20, 30];
+		if (!minutes.includes(current)) minutes.push(current);
+		return minutes.sort((a, b) => a - b).map((m) => ({ value: m, label: m === 1 ? "1 minute" : `${m} minutes` }));
+	}
 </script>
 
 <svelte:window onhashchange={() => (page = fromHash())} />
@@ -1700,6 +1707,21 @@
 						<div class="row">
 							<div class="label"><span class="title">Look at the text box when typing</span><span class="desc">Windows only. A quick glance at the caret in the app you type in.</span></div>
 							<Switch label="Look at the text box when typing" checked={settings.eyes.lookAtTyping} onchange={(v) => save({ eyes: { ...settings!.eyes, lookAtTyping: v } })} />
+						</div>
+					{/if}
+					<div class="row">
+						<div class="label"><span class="title">Auto-collapse</span><span class="desc">Fold the open bar back to the pill when you leave it alone. Never mid-reply or with unsent text.</span></div>
+						<Switch label="Auto-collapse" checked={settings.eyes.autoCollapse} onchange={(v) => save({ eyes: { ...settings!.eyes, autoCollapse: v } })} />
+					</div>
+					{#if settings.eyes.autoCollapse}
+						<div class="row">
+							<div class="label"><span class="title">Collapse after</span></div>
+							<Select
+								label="Collapse after"
+								options={collapseOptions(settings.eyes.collapseMinutes)}
+								value={settings.eyes.collapseMinutes}
+								onchange={(collapseMinutes) => save({ eyes: { ...settings!.eyes, collapseMinutes } })}
+							/>
 						</div>
 					{/if}
 					<div class="row">

@@ -107,6 +107,9 @@ pub struct Point {
     pub y: f64,
 }
 
+/// Minutes of nothing happening before the open bar folds (SPEC §3, auto-collapse).
+pub const DEFAULT_COLLAPSE_MINUTES: u8 = 3;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Eyes {
@@ -122,6 +125,10 @@ pub struct Eyes {
     pub follow_pointer: bool,
     /// Lively only, Windows: glance at the caret while the user types in another app.
     pub look_at_typing: bool,
+    /// Fold the open bar back to the pill after `collapse_minutes` with nothing happening.
+    pub auto_collapse: bool,
+    /// 1-30; anything else reads as the default, 3.
+    pub collapse_minutes: u8,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -142,6 +149,8 @@ impl Default for Eyes {
             effects: "lively".into(),
             follow_pointer: true,
             look_at_typing: true,
+            auto_collapse: true,
+            collapse_minutes: DEFAULT_COLLAPSE_MINUTES,
             extra: Extra::new(),
         }
     }
@@ -396,6 +405,9 @@ impl Settings {
     /// action hotkeys, and voice choices the app knows.
     pub fn normalize(&mut self) {
         self.voice.normalize();
+        if !(1..=30).contains(&self.eyes.collapse_minutes) {
+            self.eyes.collapse_minutes = DEFAULT_COLLAPSE_MINUTES;
+        }
         let defaults = default_actions();
         self.actions.truncate(5);
         let have = self.actions.len();
@@ -652,7 +664,8 @@ mod tests {
             value["eyes"],
             json!({
                 "hidden": false, "size": "small", "positions": {},
-                "effects": "lively", "followPointer": true, "lookAtTyping": true
+                "effects": "lively", "followPointer": true, "lookAtTyping": true,
+                "autoCollapse": true, "collapseMinutes": 3
             })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
@@ -727,6 +740,16 @@ mod tests {
     }
 
     #[test]
+    fn collapse_minutes_out_of_range_read_as_the_default() {
+        for (minutes, want) in [(0, 3), (1, 1), (30, 30), (31, 3), (200, 3)] {
+            let mut settings: Settings =
+                serde_json::from_value(json!({ "eyes": { "collapseMinutes": minutes } })).unwrap();
+            settings.normalize();
+            assert_eq!(settings.eyes.collapse_minutes, want, "{minutes}");
+        }
+    }
+
+    #[test]
     fn old_eyes_settings_get_lively_defaults() {
         let input = json!({ "eyes": { "hidden": false, "size": "medium", "positions": {} } });
         let settings: Settings = serde_json::from_value(input).unwrap();
@@ -734,6 +757,8 @@ mod tests {
         assert!(settings.eyes.follow_pointer);
         assert!(settings.eyes.look_at_typing);
         assert!(settings.eyes.lively());
+        assert!(settings.eyes.auto_collapse);
+        assert_eq!(settings.eyes.collapse_minutes, 3);
         let saver: Settings =
             serde_json::from_value(json!({ "eyes": { "effects": "saver" } })).unwrap();
         assert!(!saver.eyes.lively());
