@@ -358,6 +358,7 @@ fn read_loop(app: AppHandle, stdout: std::process::ChildStdout, started: Instant
             println!("{line}");
         }
         engine.activity.incoming(&record);
+        crate::guard::on_engine_record(&record);
         match route(&record) {
             Route::Result(id) => {
                 if record["ok"].as_bool() != Some(true) {
@@ -441,6 +442,7 @@ fn read_loop(app: AppHandle, stdout: std::process::ChildStdout, started: Instant
             }
         }
     }
+    crate::guard::on_engine_exit();
     on_exit(&app, started);
 }
 

@@ -14,7 +14,7 @@ import type { ScheduledRun } from "../protocol.ts";
 import type { ShellRequests } from "../requests.ts";
 import { clipboardTools } from "./clipboard.ts";
 import type { DesktopRunner } from "./desktop/cli.ts";
-import { desktopTools } from "./desktop/index.ts";
+import { desktopTools, type Interference } from "./desktop/index.ts";
 import { globFindOperations } from "./find.ts";
 import { type Launcher, launchDetached, openTool } from "./open.ts";
 import { gated, type PermissionPolicy } from "./permission.ts";
@@ -51,7 +51,7 @@ export interface AgentToolDeps {
 	launch?: Launcher;
 	platform?: NodeJS.Platform;
 	/** Computer use, when the agent-desktop CLI is bundled (cli.ts findAgentDesktop). */
-	desktop?: { run: DesktopRunner; ownPids: number[] };
+	desktop?: { run: DesktopRunner; ownPids: number[]; interference?: Interference };
 }
 
 const PERMISSION_TIMEOUT_MS = 30 * 60_000;

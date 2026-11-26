@@ -31,8 +31,24 @@ const WINDOW_ID = process.platform === "win32" ? /^w-\d+$/ : /^[^\s-]\S{0,255}$/
 
 export const DESKTOP_GATED = new Set(["desktop_act", "desktop_press", "desktop_window"]);
 
+/**
+ * Set when the shell saw the user's hands on the keyboard or mouse while a computer-use reply ran.
+ * Shared by every reply's tools, because the shell reports it between tool calls.
+ */
+export class Interference {
+	interfered = false;
+	mark(): void {
+		this.interfered = true;
+	}
+}
+
+export const INTERFERENCE_NOTE =
+	"The user moved the mouse or typed while you were working, so the screen may have changed. Look again with desktop_observe before acting.";
+
 export interface DesktopDeps {
 	run: DesktopRunner;
+	/** Where user interference is recorded; without it the tools never learn of any. */
+	interference?: Interference;
 	requests: ShellRequests;
 	/** Process ids whose windows are Winku's own (the shell). */
 	ownPids: number[];
@@ -284,6 +300,33 @@ export function actionArgs(action: Action, ref: string, params: { text?: string;
 		default:
 			return { args: [command, ...headed, "--", ref] };
 	}
+}
+
+interface GuardableTool {
+	name: string;
+	execute: (...args: any[]) => Promise<{ content: { type: string; text?: string }[] }>;
+}
+
+/**
+ * After interference, the acting tools are refused until desktop_observe has looked again, and any
+ * desktop result says why the screen may differ. Observing clears it.
+ */
+function withInterference(tool: GuardableTool, state: Interference | undefined): GuardableTool {
+	if (!state) return tool;
+	return {
+		...tool,
+		execute: async (...args) => {
+			if (tool.name === "desktop_observe") state.interfered = false;
+			else if (state.interfered && DESKTOP_GATED.has(tool.name)) failed(INTERFERENCE_NOTE);
+			const result = await tool.execute(...args);
+			if (!state.interfered) return result;
+			const [first, ...rest] = result.content;
+			const note = { type: "text", text: first?.type === "text" ? `${INTERFERENCE_NOTE}
+
+${first.text ?? ""}` : INTERFERENCE_NOTE };
+			return { ...result, content: [note, ...(first?.type === "text" ? [] : first ? [first] : []), ...rest] };
+		},
+	};
 }
 
 function throwIfAborted(error: unknown): never {
@@ -589,7 +632,7 @@ export function desktopTools(deps: DesktopDeps): DesktopTools {
 	};
 
 	return {
-		tools: [observe, act, press, windows, windowTool, wait] as unknown as ReturnType<typeof defineTool>[],
+		tools: ([observe, act, press, windows, windowTool, wait] as unknown as GuardableTool[]).map((tool) => withInterference(tool, deps.interference)) as unknown as ReturnType<typeof defineTool>[],
 		describe,
 		glance,
 	};

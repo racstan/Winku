@@ -44,6 +44,8 @@ Settings > Model > Provider extensions adds a pi package that brings more model 
 
 Winku can read and write files in your home folder, run PowerShell (bash on Linux), open files, apps and web pages, read web pages and look at the window you were using. Turn on Settings > Tools > "Ask before running" to approve each change first.
 
+When Winku operates your apps, the eyes narrow and turn orange while it works. While it is on your screen a small hint says "Working on your screen. Please don't touch. Esc to stop." Press `Esc` at any time, even while another app has focus, to stop it. On Windows, if you move the mouse or type in the middle, the eyes look worried and Winku looks at the screen again before carrying on.
+
 ## Voice
 
 The first time you hold the talk key, Winku downloads a speech model of about 110 MB and shows the progress on the eyes. Your speech is recognised on your computer and never leaves it.

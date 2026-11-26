@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Request } from "../src/protocol.ts";
 import { ShellRequests } from "../src/requests.ts";
 import { cliRunner, type DesktopRunner, parseEnvelope } from "../src/tools/desktop/cli.ts";
-import { actionArgs, desktopTools } from "../src/tools/desktop/index.ts";
+import { actionArgs, desktopTools, Interference, INTERFERENCE_NOTE } from "../src/tools/desktop/index.ts";
 import { outline, renderError } from "../src/tools/desktop/render.ts";
 import { type AnyTool, agentTools } from "../src/tools/index.ts";
 import { DECLINED, policyFrom } from "../src/tools/permission.ts";
@@ -26,6 +26,7 @@ interface Rig {
 	calls: () => { args: string[]; stdin?: string }[];
 	/** Answer screen_target with this (or an error when undefined). */
 	target: { windowId: string; app?: string; windowTitle?: string; chromium: boolean; pid?: number } | undefined;
+	interference: Interference;
 	askBeforeRunning: boolean;
 	decisions: string[];
 	permissionAsks: Record<string, unknown>[];
@@ -38,6 +39,7 @@ function rig(): Rig {
 		run: cliRunner(process.execPath, dir, ["run", FAKE]),
 		sent: [] as Request[],
 		target: { windowId: "w-1001", app: "notepad.exe", windowTitle: "Untitled - Notepad", chromium: false },
+		interference: new Interference(),
 		askBeforeRunning: false,
 		decisions: [] as string[],
 		permissionAsks: [] as Record<string, unknown>[],
@@ -89,7 +91,7 @@ function rig(): Rig {
 		spoken: () => false,
 		supportsImages: () => false,
 		searchKey: () => undefined,
-		desktop: { run: (a, o) => r.run(a, o), ownPids: [WINKU_PID] },
+		desktop: { run: (a, o) => r.run(a, o), ownPids: [WINKU_PID], interference: r.interference },
 	});
 	r.tools = new Map(list.map((t) => [t.name, t]));
 	return r;
@@ -328,3 +330,29 @@ test("outline: one line per node, quiet states dropped, capped", () => {
 		process.platform === "win32" ? "administrator" : process.platform === "darwin" ? "Accessibility" : "another user",
 	);
 });
+
+test("after user interference results carry a note and acting is refused until the next observe", async () => {
+	const r = rig();
+	const seen = await call(r, "desktop_observe", {});
+	expect(seen).not.toContain(INTERFERENCE_NOTE);
+
+	r.interference.mark();
+	// Reading tools still work, with the note first.
+	const windows = await call(r, "desktop_windows", {});
+	expect(windows.startsWith(INTERFERENCE_NOTE)).toBe(true);
+	// The acting ones are refused and send nothing to the desktop.
+	const before = r.calls().length;
+	for (const [name, params] of [
+		["desktop_act", { ref: "@s1:e2", action: "set_value", text: "x" }],
+		["desktop_press", { keys: "return" }],
+		["desktop_window", { action: "focus" }],
+	] as const) await expect(call(r, name, params)).rejects.toThrow(INTERFERENCE_NOTE);
+	expect(r.calls().length).toBe(before);
+
+	// Looking again clears it.
+	await call(r, "desktop_observe", {});
+	expect(r.interference.interfered).toBe(false);
+	const done = await call(r, "desktop_act", { ref: "@s1:e2", action: "set_value", text: "ok" });
+	expect(done).not.toContain(INTERFERENCE_NOTE);
+	expect(done).toContain("done.");
+}, T);

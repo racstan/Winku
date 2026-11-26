@@ -6,6 +6,7 @@ mod commands;
 mod engine;
 mod eyes_fx;
 mod fullscreen;
+mod guard;
 mod hint;
 mod hotkeys;
 mod menu;

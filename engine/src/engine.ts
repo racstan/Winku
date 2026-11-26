@@ -29,6 +29,7 @@ import { Consolidator } from "./consolidate.ts";
 import { lastAssistantText, MemoryUsage, replyUsedNote } from "./usage.ts";
 import { IDLE_DELAY_MS, Tidy, TURNS_PER_TIDY, type TidyModel, type TidyReason } from "./tidy.ts";
 import { cliRunner, findAgentDesktop } from "./tools/desktop/cli.ts";
+import { Interference } from "./tools/desktop/index.ts";
 import { installImageDrop } from "./tools/images.ts";
 import { activeToolNames, type AnyTool, agentTools } from "./tools/index.ts";
 import { type PermissionPolicy, policyFrom } from "./tools/permission.ts";
@@ -110,6 +111,9 @@ export class Engine {
 	private pendingUse: { notes: RecalledNote[]; userText: string }[] = [];
 	/** Starts a tidy after a quiet spell (IDLE_DELAY_MS, or faux.tidyIdleMs in tests). */
 	private idleTimer: ReturnType<typeof setTimeout> | undefined;
+	/** The user touched the keyboard or mouse during computer use (the shell says so). */
+	private readonly interference = new Interference();
+
 	/** Counts aborts, so a prompt still searching memory knows Esc came. */
 	private aborts = 0;
 	private voice: VoiceProfiles | undefined;
@@ -533,7 +537,7 @@ export class Engine {
 		if (!bin || !this.config) return {};
 		const run = cliRunner(bin, join(this.config.dataDir, "engine", "agent-desktop"));
 		// The shell started the engine: its windows are Winku's.
-		return { desktop: { run, ownPids: [process.ppid] } };
+		return { desktop: { run, ownPids: [process.ppid], interference: this.interference } };
 	}
 
 	private tools() {
@@ -745,6 +749,11 @@ export class Engine {
 			record: (line) => thread.recordAction(line),
 		};
 		void this.actions.start(command, setup);
+	}
+
+	/** The shell saw physical input while computer use was running: the screen may have changed. */
+	userInterference(): void {
+		this.interference.mark();
 	}
 
 	/** Stop whatever is running: the reply and any one-off actions. */

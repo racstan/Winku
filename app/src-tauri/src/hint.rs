@@ -429,7 +429,17 @@ pub fn start(app: &AppHandle) {
         std::env::var("WINKU_DEBUG_HINT").is_ok_and(|v| v == "1"),
         Ordering::Relaxed,
     );
+    crate::guard::init(app);
     rawinput::watch(on_key, on_timer, HOLD_DELAY.as_millis() as u32);
+}
+
+/// Listen to the mouse and report physical input to `guard` while a computer-use reply runs.
+/// Windows only; the other platforms' watchers do nothing here.
+pub fn set_guard(on: bool) {
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    rawinput::set_guard(on);
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let _ = on;
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]

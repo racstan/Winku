@@ -401,6 +401,8 @@ export type Command =
 	 */
 	| { type: "notice"; id?: string; text: string }
 	| { type: "abort"; id?: string }
+	/** The user touched the keyboard or mouse while Winku operated the screen (Windows shell). */
+	| { type: "user_interference"; id?: string }
 	| { type: "set_thinking"; id?: string; role: ModelRole; level: ThinkingLevel }
 	/** Archive the current thread and start a new one. Result data: { undoToken: string }. */
 	| { type: "clear"; id?: string }

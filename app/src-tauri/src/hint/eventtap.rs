@@ -36,6 +36,9 @@ thread_local! {
     static TAP: RefCell<Option<Tap>> = const { RefCell::new(None) };
 }
 
+/// Hands-off guard (see `guard.rs`): Windows only. Nothing to do here.
+pub fn set_guard(_on: bool) {}
+
 /// Starts the watcher thread. `on_key` runs on it for every key event; `on_timer` when the timer
 /// fires (it may ask for another run). Safe to call once.
 pub fn watch(on_key: fn(Key, bool) -> Timer, on_timer: fn() -> Option<u32>, delay_ms: u32) {
