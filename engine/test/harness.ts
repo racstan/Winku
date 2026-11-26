@@ -54,27 +54,29 @@ export class EngineProcess {
 		readonly root: string,
 		readonly home: string,
 		readonly dataDir: string,
+		readonly env: Record<string, string> = {},
 	) {
 		this.proc = Bun.spawn(command, {
 			cwd: root,
 			stdin: "pipe",
 			stdout: "pipe",
 			stderr: "pipe",
-			env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, WINKU_DATA_DIR: dataDir },
+			env: { ...process.env, HOME: home, USERPROFILE: home, APPDATA: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, WINKU_DATA_DIR: dataDir, ...env },
 		});
 		this.done = this.read();
 	}
 
-	static start(): EngineProcess {
+	/** `env`: extra environment for the engine (e.g. WINKU_AGENT_DESKTOP_BIN for scenario tests). */
+	static start(env: Record<string, string> = {}): EngineProcess {
 		const root = tempDir("winku-test-");
 		const home = join(root, "home");
 		mkdirSync(home);
-		return new EngineProcess(root, home, join(root, "data"));
+		return new EngineProcess(root, home, join(root, "data"), env);
 	}
 
 	/** Start a second engine on the same data folder (restart). */
 	restart(): EngineProcess {
-		return new EngineProcess(this.root, this.home, this.dataDir);
+		return new EngineProcess(this.root, this.home, this.dataDir, this.env);
 	}
 
 	private async read(): Promise<void> {
