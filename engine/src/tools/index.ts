@@ -14,6 +14,7 @@ import type { ScheduledRun } from "../protocol.ts";
 import type { ShellRequests } from "../requests.ts";
 import { clipboardTools } from "./clipboard.ts";
 import type { DesktopRunner } from "./desktop/cli.ts";
+import { RunGuard, type RunLimits } from "./run-guard.ts";
 import { desktopTools, type Interference } from "./desktop/index.ts";
 import { globFindOperations } from "./find.ts";
 import { type Launcher, launchDetached, openTool } from "./open.ts";
@@ -39,6 +40,8 @@ export interface AgentToolDeps {
 	requests: ShellRequests;
 	/** The reply the tool call belongs to, for permission requests. */
 	replyId: () => string | undefined;
+	/** Step budget and loop-guard thresholds, read on every call; default DEFAULT_LIMITS. */
+	runLimits?: () => RunLimits;
 	/** The current thread's visual ids, for show's `replaces`. */
 	threadVisuals: () => Iterable<string>;
 	/** The active reply is a scheduled run (#43): its job. The task tools pass its id as `from`. */
@@ -96,7 +99,9 @@ export function agentTools(deps: AgentToolDeps): AnyTool[] {
 		ask: (params: Parameters<ShellRequests["request"]>[1], signal: AbortSignal | undefined) =>
 			deps.requests.request("permission", params as never, { signal, timeoutMs: PERMISSION_TIMEOUT_MS }),
 	};
-	return tools.map((tool) => inHome(gated(tool, gate), home));
+	// The loop guard sits outside the gate: a call it refuses never asks the user first.
+	const guard = new RunGuard(deps.replyId, deps.runLimits);
+	return tools.map((tool) => inHome(guard.wrap(gated(tool, gate)), home));
 }
 
 /**
