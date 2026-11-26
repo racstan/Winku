@@ -208,6 +208,7 @@
 		reduceMotion={app.eyes.reduceMotion}
 		still={app.eyes.hoverStill}
 		hoverStrength={app.eyes.motion.hover.intensity}
+		pressure={app.eyes.pressure}
 		level={app.talkLevel}
 	/>
 	<button
@@ -242,6 +243,7 @@
 			motion={app.eyes.motion}
 			microScale={app.eyes.microScale}
 			hoverStill={app.eyes.hoverStill}
+			pressure={app.eyes.pressure}
 		/>
 		{#if (app.updateReady || waiting > 0) && !open}
 			<span class="badges">

@@ -45,12 +45,12 @@ fn now_ms() -> u64 {
     START.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
 }
 
-/// Which effects are live for these settings: (pointer, caret).
+/// Which effects are live for these settings: (pointer events, caret). The pointer events feed both the gaze and the Confusion pressure.
 pub fn effects_for(settings: &Settings) -> (bool, bool) {
     let eyes = &settings.eyes;
     let lively = eyes.lively();
     (
-        lively && eyes.motion.pointer.on,
+        lively && (eyes.motion.pointer.on || eyes.motion.confusion.on),
         lively && eyes.motion.caret.on && cfg!(windows),
     )
 }
@@ -261,7 +261,13 @@ mod tests {
         let mut s = Settings::default();
         assert_eq!(effects_for(&s), (true, cfg!(windows)));
         s.eyes.motion.pointer.on = false;
+        assert!(
+            effects_for(&s).0,
+            "Confusion still needs the pointer events"
+        );
+        s.eyes.motion.confusion.on = false;
         assert!(!effects_for(&s).0);
+        s.eyes.motion.confusion.on = true;
         s.eyes.motion.pointer.on = true;
         s.eyes.effects = "saver".into();
         assert_eq!(effects_for(&s), (false, false));
