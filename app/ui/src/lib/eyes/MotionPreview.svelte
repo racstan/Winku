@@ -7,7 +7,7 @@
 	import Eyes from "./Eyes.svelte";
 	import { TINTS } from "./look.ts";
 
-	let { motion }: { motion: Motion } = $props();
+	let { motion, tint = TINTS.medium }: { motion: Motion; tint?: string } = $props();
 
 	const ctrl = new EyeController();
 	let eyes: Eyes | undefined = $state();
@@ -51,7 +51,7 @@
 		<Eyes
 			bind:this={eyes}
 			expression={ctrl.state}
-			tint={TINTS.medium}
+			{tint}
 			eyeSize={30}
 			spacing={40}
 			animate={ctrl.animate}
@@ -100,13 +100,13 @@
 		padding: 0 12px;
 		border-radius: 7px;
 		border: 1px solid var(--line-strong);
-		background: rgb(255 255 255 / 0.04);
+		background: rgb(var(--ink) / 0.04);
 		color: var(--text);
 		font-size: 12px;
 		cursor: pointer;
 	}
 	.btn:hover {
-		background: rgb(255 255 255 / 0.08);
+		background: rgb(var(--ink) / 0.08);
 	}
 	.hint {
 		margin: 0;

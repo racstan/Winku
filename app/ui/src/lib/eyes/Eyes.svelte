@@ -10,6 +10,8 @@
 	import type { Motion } from "../settings.ts";
 	import { glanceFrames, holdIfSmall, saccadeFrames } from "./gaze.ts";
 	import { SPIN_AT } from "./pressure.ts";
+	import { onFace, THEMES, type ThemeId } from "../appearance.ts";
+	import { faceState } from "../appearance.svelte.ts";
 	import { lookFor, type EyeState } from "./look.ts";
 
 	interface Props {
@@ -36,12 +38,19 @@
 		hoverStill?: boolean;
 		/** Confusion pressure, 0…1: the wobble and the spin of the strained look follow it. */
 		pressure?: number;
+		/** The theme whose face the eyes sit on, when not the page's own (the gallery). */
+		theme?: ThemeId;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1, hoverStill = false, pressure = 0 }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1, hoverStill = false, pressure = 0, theme }: Props = $props();
 
 	const uid = $props.id();
-	const look = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
+	const rawLook = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
+	// On a light face the colour is darkened to stay visible; dark faces draw it as it is.
+	const look = $derived.by(() => {
+		const t = theme ?? faceState.theme;
+		return THEMES[t].light ? { ...rawLook, colour: onFace(rawLook.colour, t) } : rawLook;
+	});
 	// Pointer and caret gaze only add to the resting face, not to a state with its own pose.
 	const aim = $derived(expression === "idle" || expression === "squint" ? gaze : ([0, 0] as const));
 	// Motion tuning; undefined (the gallery) means today's behaviour.

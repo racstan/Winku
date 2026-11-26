@@ -1,4 +1,5 @@
 // Mirror of app/src-tauri/src/settings.rs. Keep the two in sync; docs/ARCHITECTURE.md has the schema.
+import type { EyeColourId, ThemeId } from "./appearance.ts";
 import type { ActionSpec, ModelChoice, ProviderConfig, SpeechLength } from "../../../../engine/src/protocol.ts";
 
 export type ReplyMode = "mirror" | "always_voice" | "always_text";
@@ -72,6 +73,12 @@ export interface Settings {
 		autoCollapse: boolean;
 		/** 1–30. */
 		collapseMinutes: number;
+		/** Face theme (SPEC §4): midnight is today's dark look. */
+		theme: ThemeId;
+		/** Resting eye colour: by thinking level, a fixed colour or `custom`. */
+		eyeColour: EyeColourId;
+		/** `#RRGGBB`, used when `eyeColour` is custom. */
+		customColour: string;
 	};
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";
