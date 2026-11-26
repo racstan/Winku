@@ -25,7 +25,9 @@ export type EyeState =
 	| "error"
 	| "cleared"
 	| "sleeping"
-	| "drawing";
+	| "drawing"
+	/** The pointer rests on the pill (Settings > Eyes > Motion > Hover). */
+	| "hover";
 
 /** Short looks shown after a reply finishes. */
 export type MoodLook =
@@ -93,11 +95,14 @@ export interface Look {
 	tear: boolean;
 	/** A sweat drop beside one eye (Working, Worried). */
 	sweat: boolean;
+	/** Opacity of the glow behind the eye body. */
+	glow: number;
 	/** Continuous loop, only while the bar is showing and motion is allowed. */
 	loop: "none" | "pulse" | "bounce" | "plot" | "sweat";
 }
 
-export function lookFor(state: EyeState, tint: string): Look {
+/** `hover` scales the hover look (Settings > Eyes > Motion > Hover intensity, 1 = as designed). */
+export function lookFor(state: EyeState, tint: string, hover = 1): Look {
 	const base: Look = {
 		colour: STATE_COLOURS[state] ?? tint,
 		shape: "rect",
@@ -110,6 +115,7 @@ export function lookFor(state: EyeState, tint: string): Look {
 		ring: false,
 		tear: false,
 		sweat: false,
+		glow: 0.9,
 		loop: "none",
 	};
 	switch (state) {
@@ -161,6 +167,9 @@ export function lookFor(state: EyeState, tint: string): Look {
 			return { ...base, slant: [-16, 16], gaze: [0, 0.06], open: 0.78, tear: true };
 		case "cleared":
 			return { ...base, scale: 1.12 };
+		case "hover":
+			// A touch wider, gaze up, lower lids lifted a little, the glow brighter: a softer happy.
+			return { ...base, scale: 1 + 0.08 * hover, gaze: [0, -0.06 * hover], open: 1 - 0.09 * hover, glow: Math.min(1, 0.9 + 0.1 * hover), blush: hover > 0.4 };
 		case "sleeping":
 			return { ...base, shape: "crescent" };
 		case "drawing":
