@@ -41,7 +41,7 @@ interface TidyLog {
 	recap?: string;
 }
 
-export type TidyReason = "clear" | "idle" | "manual";
+export type TidyReason = "clear" | "idle" | "manual" | "turns";
 
 interface TidyState {
 	/** Per thread: the last entry a pass has read. */
@@ -53,6 +53,7 @@ interface TidyState {
 export interface TidyPlan {
 	profile: LineOp[];
 	goals: LineOp[];
+	lessons: LineOp[];
 	notes: { topic: string; title: string; content: string }[];
 	recap: { title: string; summary: string } | null;
 }
@@ -110,6 +111,9 @@ export function conversationText(
 
 const SYSTEM = `You keep the long-term memory of Winku, a small desktop assistant, about its user. You read a conversation between them and update that memory. Reply with one JSON object and nothing else: no prose and no code fence.`;
 
+const LESSONS_INSTRUCTION = `- lessons: rules about how to help this user, one per line, written as an instruction ("Gives the command first, explanation only if asked", "Uses British spelling in work mail"). Turn the places where the user corrected the assistant, said it got something wrong or redirected it into lessons; also keep ones the user states outright. A lesson is about how to help, not a fact about the user (that is the profile). Add new ones, replace ones the conversation refines, and remove ones it contradicts or that are one-off. Never repeat a line. At most 15 in all, merging or dropping the least useful if it would grow past that.
+`;
+
 function numbered(lines: string[]): string {
 	return lines.length ? lines.map((l, i) => `${i + 1}. ${l}`).join("\n") : "(empty)";
 }
@@ -117,6 +121,8 @@ function numbered(lines: string[]): string {
 export function tidyPrompt(input: {
 	profile: string[];
 	goals: string[];
+	/** The shown lessons; undefined when learning is off (the section and its instruction are left out). */
+	lessons?: string[];
 	recentNotes: string[];
 	conversation: string;
 	date: string;
@@ -128,7 +134,11 @@ ${numbered(input.profile)}
 <goals>
 ${numbered(input.goals)}
 </goals>
-
+${input.lessons ? `
+<lessons>
+${numbered(input.lessons)}
+</lessons>
+` : ""}
 <recent_notes>
 ${input.recentNotes.length ? input.recentNotes.join("\n") : "(none)"}
 </recent_notes>
@@ -141,13 +151,13 @@ Update the memory from the conversation.
 
 - profile: short lasting facts about the user, one per line, in the third person without their name ("Lives in Berlin", "Prefers metric units", "Works on Winku, a desktop assistant"). Add what is new and lasting. Replace a line the conversation shows is out of date, and remove one it contradicts. Never repeat a line. Keep the whole profile under 2,000 characters, merging or dropping the least useful lines if it would grow past that.
 - goals: what the user is working toward now, one per line, with the deadline if there is one. Add new ones, reword changed ones, and remove ones that are done or dropped. At most 10.
-- notes: details worth keeping that are too specific for the profile: decisions, a project's specifics, people and how they relate to the user, preferences in a narrow area. Skip what is already in recent_notes or was saved during the conversation ([saved to memory …]). Each note has a short topic slug (reuse a topic from recent_notes when it fits), a title of a few words and the content as one or two sentences that make sense later on their own. At most 5.
+${input.lessons ? LESSONS_INSTRUCTION : ""}- notes: details worth keeping that are too specific for the profile: decisions, a project's specifics, people and how they relate to the user, preferences in a narrow area. Skip what is already in recent_notes or was saved during the conversation ([saved to memory …]). Each note has a short topic slug (reuse a topic from recent_notes when it fits), a title of a few words and the content as one or two sentences that make sense later on their own. At most 5.
 - recap: what the conversation was about and where it was left, in two to four sentences for the assistant to read at the start of the next conversation, with a title of a few words. null if the conversation was only small talk.
 
 Only record what the user said or clearly confirmed, not the assistant's guesses or suggestions. Never record passwords, keys, card numbers or other secrets. Use empty arrays where nothing changes.
 
 Reply in exactly this shape, with line numbers from the numbered lists above:
-{"profile":[{"op":"add","text":"…"},{"op":"replace","line":2,"text":"…"},{"op":"remove","line":3}],"goals":[],"notes":[{"topic":"…","title":"…","content":"…"}],"recap":{"title":"…","summary":"…"}}`;
+{"profile":[{"op":"add","text":"…"},{"op":"replace","line":2,"text":"…"},{"op":"remove","line":3}],"goals":[],${input.lessons ? '"lessons":[],' : ""}"notes":[{"topic":"…","title":"…","content":"…"}],"recap":{"title":"…","summary":"…"}}`;
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -188,7 +198,7 @@ export function parsePlan(reply: string): TidyPlan {
 		isObject(data.recap) && typeof data.recap.summary === "string" && data.recap.summary.trim()
 			? { title: typeof data.recap.title === "string" && data.recap.title.trim() ? data.recap.title.trim() : "Conversation", summary: data.recap.summary.trim() }
 			: null;
-	return { profile: lineOps(data.profile), goals: lineOps(data.goals), notes, recap };
+	return { profile: lineOps(data.profile), goals: lineOps(data.goals), lessons: lineOps(data.lessons), notes, recap };
 }
 
 /**
@@ -269,17 +279,17 @@ export class Tidy {
 		target: { sessionId: string; entries: () => SessionEntry[] },
 		reason: TidyReason,
 		model: () => TidyModel,
-		options: { force?: boolean } = {},
+		options: { force?: boolean; learn?: boolean } = {},
 	): Promise<boolean> {
 		this.pending++;
-		const next = this.chain.then(() => this.pass(target, reason, model(), options.force === true));
+		const next = this.chain.then(() => this.pass(target, reason, model(), options.force === true, options.learn !== false));
 		this.chain = next.catch(() => {});
 		return next.finally(() => {
 			this.pending--;
 		});
 	}
 
-	private async pass(target: { sessionId: string; entries: () => SessionEntry[] }, reason: TidyReason, setup: TidyModel, force: boolean): Promise<boolean> {
+	private async pass(target: { sessionId: string; entries: () => SessionEntry[] }, reason: TidyReason, setup: TidyModel, force: boolean, learn: boolean): Promise<boolean> {
 		const state = this.readState();
 		const through = state.threads[target.sessionId]?.through;
 		const conversation = conversationText(target.entries(), through);
@@ -297,6 +307,7 @@ export class Tidy {
 		const store = this.store();
 		const shownProfile = coreLines(store.core("profile"));
 		const shownGoals = coreLines(store.core("goals"));
+		const shownLessons = learn ? coreLines(store.core("lessons")) : undefined;
 		const recentNotes = store
 			.notes()
 			.filter((n) => n.topic !== THREADS_TOPIC)
@@ -311,6 +322,7 @@ export class Tidy {
 					content: tidyPrompt({
 						profile: shownProfile,
 						goals: shownGoals,
+						...(shownLessons ? { lessons: shownLessons } : {}),
 						recentNotes,
 						conversation: conversation.text,
 						date: this.now().toISOString().slice(0, 10),
@@ -343,6 +355,7 @@ export class Tidy {
 		};
 		updateCore("profile", shownProfile, plan.profile);
 		updateCore("goals", shownGoals, plan.goals);
+		if (shownLessons) updateCore("lessons", shownLessons, plan.lessons);
 		const added: { topic: string; title: string }[] = [];
 		for (const note of plan.notes) {
 			try {

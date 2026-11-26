@@ -283,6 +283,8 @@ export interface ConfigureCommand {
 	memoryRecall?: boolean;
 	/** settings.memory.tidy: update the profile, goals and recap in the background with the Quick model. Absent = on. */
 	memoryTidy?: boolean;
+	/** settings.memory.learn: lessons from tidy, a tidy every 6 messages and weekly consolidation (SPEC §9). Absent = on. */
+	memoryLearn?: boolean;
 }
 
 /** Which core memory file (SPEC §9). */

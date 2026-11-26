@@ -255,7 +255,7 @@ test("tidy plans parse leniently and apply by text", () => {
 	expect(plan.profile).toHaveLength(3);
 	expect(plan.notes).toEqual([{ topic: "work", title: "Atlas", content: "Atlas ships in May." }]);
 	expect(plan.recap).toEqual({ title: "Release", summary: "Planned the release." });
-	expect(parsePlan('{"recap":null}')).toEqual({ profile: [], goals: [], notes: [], recap: null });
+	expect(parsePlan('{"recap":null}')).toEqual({ profile: [], goals: [], lessons: [], notes: [], recap: null });
 	expect(() => parsePlan("no json")).toThrow();
 	// A line saved while the model thought survives; ops follow the text they were shown.
 	expect(applyOps(["Has a cat"], ["Saved meanwhile", "Has a cat"], plan.profile)).toEqual(["Saved meanwhile", "Has two cats", "Lives in Berlin"]);

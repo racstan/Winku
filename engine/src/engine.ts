@@ -37,7 +37,7 @@ import { VoiceProfiles, voiceTools } from "./voice.ts";
 export type EngineConfig = ConfigureCommand & { faux?: FauxOptions };
 
 /** configure fields that update in place, without reopening the session (so a running reply carries on). */
-const LIVE_FIELDS = ["id", "type", "askBeforeRunning", "alwaysAllow", "searchApiKey", "memoryRecall", "memoryTidy"] as const;
+const LIVE_FIELDS = ["id", "type", "askBeforeRunning", "alwaysAllow", "searchApiKey", "memoryRecall", "memoryTidy", "memoryLearn"] as const;
 
 /** The memory tools, active in every thread. */
 const MEMORY_TOOLS = ["memory_save", "memory_read", "memory_search", "voice_propose"];
@@ -198,6 +198,11 @@ export class Engine {
 		return this.config?.memoryTidy !== false;
 	}
 
+	/** Automatic learning (settings.memory.learn): lessons, the turns tidy and weekly consolidation. */
+	private get learnOn(): boolean {
+		return this.config?.memoryLearn !== false;
+	}
+
 	/** The shell's embedder (protocol `embed`). */
 	private readonly embed: Embed = async (texts, query, timeoutMs) => {
 		if (!this.recallOn) throw new Error("recall_off");
@@ -260,7 +265,7 @@ export class Engine {
 		if (!tidy) return false;
 		this.emit({ type: "memory_tidy", state: "running" });
 		try {
-			const changed = await tidy.run({ sessionId, entries }, reason, () => this.tidyModel(), { force });
+			const changed = await tidy.run({ sessionId, entries }, reason, () => this.tidyModel(), { force, learn: this.learnOn });
 			this.emit({ type: "memory_tidy", state: "done", changed });
 			if (changed) {
 				this.emit({ type: "memory_changed", reason: "tidy" });
