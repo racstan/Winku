@@ -110,6 +110,16 @@ pub struct ScreenTarget {
     /// window by process and title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pid: Option<u32>,
+    /// Windows: the window is minimized (nothing in it can be read or operated).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minimized: Option<bool>,
+    /// Windows: no part of the window is on any display.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offscreen: Option<bool>,
+    /// Windows: how much of the window (0 to 100) other windows cover. Chromium pauses a covered
+    /// window, so its accessibility tree stays thin or stale.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub covered_percent: Option<u8>,
 }
 
 /// The process the engine looks the window up by (`ScreenTarget::pid`): Linux and macOS. On
@@ -486,7 +496,11 @@ pub fn screen_target(app: &AppHandle, window_id: Option<&str>) -> Result<ScreenT
         }
         None => request_window(app)?,
     };
+    let health = platform::window_health(window);
     Ok(ScreenTarget {
+        minimized: health.map(|h| h.minimized),
+        offscreen: health.map(|h| h.offscreen),
+        covered_percent: health.map(|h| h.covered_percent),
         window_id: agent_desktop_window_id(window),
         app: non_empty(platform::process_name(window), usize::MAX),
         window_title: non_empty(platform::window_title(window), 300),
@@ -602,11 +616,25 @@ mod tests {
             window_title: None,
             chromium: false,
             pid: None,
+            ..Default::default()
         };
         assert_eq!(
             response_with("r9", Ok(target)),
             json!({ "type": "response", "id": "r9", "ok": true,
                     "data": { "windowId": "w-1", "app": "notepad.exe", "chromium": false } })
+        );
+        let covered = ScreenTarget {
+            window_id: "w-3".into(),
+            chromium: true,
+            minimized: Some(false),
+            offscreen: Some(false),
+            covered_percent: Some(100),
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::to_value(covered).unwrap(),
+            json!({ "windowId": "w-3", "chromium": true, "minimized": false,
+                    "offscreen": false, "coveredPercent": 100 })
         );
         let capture = ScreenCapture {
             window_id: Some("w-2".into()),

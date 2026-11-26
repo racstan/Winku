@@ -1,12 +1,12 @@
 // Computer use (desktop_* tools) against a fake agent-desktop CLI (fake-agent-desktop.ts): no
 // desktop needed. The real CLI is exercised on Windows CI by desktop-e2e.ts.
 import { afterAll, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Request } from "../src/protocol.ts";
 import { ShellRequests } from "../src/requests.ts";
 import { cliRunner, type DesktopRunner, parseEnvelope } from "../src/tools/desktop/cli.ts";
-import { actionArgs, desktopTools, Interference, INTERFERENCE_NOTE, TOUCHED_NOTE } from "../src/tools/desktop/index.ts";
+import { actionArgs, COVERED_NOTE, desktopTools, Interference, INTERFERENCE_NOTE, TOUCHED_NOTE } from "../src/tools/desktop/index.ts";
 import { outline, renderError } from "../src/tools/desktop/render.ts";
 import { type AnyTool, agentTools } from "../src/tools/index.ts";
 import { DECLINED, policyFrom } from "../src/tools/permission.ts";
@@ -30,7 +30,7 @@ interface Rig {
 	/** The running reply's id. */
 	reply: string;
 	/** Answers to screen_target with a windowId (the shell describing that window); others are errors. */
-	described: Record<string, { windowId: string; chromium: boolean }>;
+	described: Record<string, { windowId: string; chromium: boolean; minimized?: boolean; offscreen?: boolean; coveredPercent?: number }>;
 	askBeforeRunning: boolean;
 	decisions: string[];
 	permissionAsks: Record<string, unknown>[];
@@ -408,7 +408,7 @@ test("input whose window is unknown holds back physical input everywhere until a
 
 test("the target is looked up once per reply and kept, even if the user moves to another window", async () => {
 	const r = rig();
-	const targets = () => r.sent.filter((q) => q.method === "screen_target").length;
+	const targets = () => r.sent.filter((q) => q.method === "screen_target" && !(q.params as { windowId?: string }).windowId).length;
 	await call(r, "desktop_observe", {});
 	expect(targets()).toBe(1);
 	// The user moves on: the shell would now name another window. This reply keeps the first one.
@@ -422,18 +422,57 @@ test("the target is looked up once per reply and kept, even if the user moves to
 	expect(targets()).toBe(2);
 }, T);
 
-test("a window found by listing learns from the shell whether it is Chromium, once", async () => {
+test("a window found by listing learns from the shell whether it is Chromium", async () => {
 	const r = rig();
 	r.described["w-1001"] = { windowId: "w-1001", chromium: true };
 	await call(r, "desktop_observe", { window: "w-1001" });
 	await call(r, "desktop_observe", { window: "w-1001" });
-	const asked = r.sent.filter((q) => q.method === "screen_target" && (q.params as { windowId?: string }).windowId === "w-1001");
-	expect(asked.length).toBe(1);
 	const snapshots = r.calls().filter((c) => c.args[0] === "snapshot");
 	expect(snapshots.every((c) => c.args.includes("15000"))).toBe(true);
 
-	// A window the shell can't describe gets the normal budget.
+	// A window the shell can't describe gets the normal budget, and isn't asked about again.
 	const other = rig();
 	await call(other, "desktop_observe", { window: "w-1001" });
+	await call(other, "desktop_observe", { window: "w-1001" });
 	expect(other.calls().find((c) => c.args[0] === "snapshot")?.args).toContain("4000");
+	const asked = other.sent.filter((q) => q.method === "screen_target" && (q.params as { windowId?: string }).windowId === "w-1001");
+	expect(asked.length).toBe(1);
+}, T);
+
+test("a minimized window is reported at once, without a snapshot", async () => {
+	const r = rig();
+	r.described["w-1001"] = { windowId: "w-1001", chromium: false, minimized: true };
+	await expect(call(r, "desktop_observe", {})).rejects.toThrow("is minimized");
+	// Nothing reached agent-desktop (it hasn't even started its call log).
+	expect(existsSync(join(r.dir, "calls.jsonl"))).toBe(false);
+	r.described["w-1001"] = { windowId: "w-1001", chromium: false, minimized: false };
+	expect(await call(r, "desktop_observe", {})).toContain('textfield "Text editor"');
+}, T);
+
+test("a covered or off-screen Chromium window says its outline may be stale", async () => {
+	const r = rig();
+	r.target = { windowId: "w-1001", app: "chrome.exe", windowTitle: "Inbox", chromium: true };
+	r.described["w-1001"] = { windowId: "w-1001", chromium: true, coveredPercent: 100 };
+	expect((await call(r, "desktop_observe", {})).startsWith(COVERED_NOTE)).toBe(true);
+	r.described["w-1001"] = { windowId: "w-1001", chromium: true, coveredPercent: 40 };
+	expect(await call(r, "desktop_observe", {})).not.toContain(COVERED_NOTE);
+	r.described["w-1001"] = { windowId: "w-1001", chromium: true, offscreen: true };
+	expect((await call(r, "desktop_observe", {})).startsWith(COVERED_NOTE)).toBe(true);
+	// Other apps keep painting when covered: no note.
+	const plain = rig();
+	plain.described["w-1001"] = { windowId: "w-1001", chromium: false, coveredPercent: 100 };
+	expect(await call(plain, "desktop_observe", {})).not.toContain(COVERED_NOTE);
+}, T);
+
+test("the outline after an action is never a second, shallow snapshot", async () => {
+	const r = rig();
+	await call(r, "desktop_observe", {});
+	const state = JSON.parse(readFileSync(join(r.dir, "fake.json"), "utf8"));
+	writeState(r, { ...state, extraButtons: 400 });
+	const before = r.calls().length;
+	const done = await call(r, "desktop_act", { ref: "@s1:e2", action: "set_value", text: "x" });
+	expect(done).toContain("more lines were cut");
+	const after = r.calls().slice(before);
+	expect(after.filter((c) => c.args[0] === "snapshot").length).toBe(1);
+	expect(after.some((c) => c.args.includes("--skeleton"))).toBe(false);
 }, T);

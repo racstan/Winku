@@ -1658,3 +1658,8 @@ mod tests {
         assert!(region_strips(&[r]).is_empty());
     }
 }
+
+/// Whether a window is minimized, off-screen or covered: only told on Windows.
+pub fn window_health(_window: WindowHandle) -> Option<super::WindowHealth> {
+    None
+}

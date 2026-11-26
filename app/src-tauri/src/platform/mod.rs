@@ -51,6 +51,58 @@ pub(crate) fn crop(image: RawImage, x: i32, y: i32, w: i32, h: i32) -> RawImage 
     }
 }
 
+/// Whether a window can be seen, for computer use: Chromium stops painting a window that is
+/// minimized or covered by other windows and holds its accessibility tree, so a snapshot of it
+/// comes back thin or stale.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WindowHealth {
+    pub minimized: bool,
+    /// No part of it is on any display.
+    pub offscreen: bool,
+    /// How much of it (0 to 100) other visible windows above it cover.
+    pub covered_percent: u8,
+}
+
+/// A rectangle on screen, physical px; right and bottom are exclusive.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rect {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+/// How much of `target` (0 to 100) the rectangles `above` cover, sampled on a 16 by 16 grid of
+/// cell centres: exact enough to tell "fully covered" from "partly covered", and cheap.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn covered_percent(target: Rect, above: &[Rect]) -> u8 {
+    const GRID: i64 = 16;
+    let (w, h) = (
+        i64::from(target.right) - i64::from(target.left),
+        i64::from(target.bottom) - i64::from(target.top),
+    );
+    if w <= 0 || h <= 0 {
+        return 0;
+    }
+    let mut covered = 0i64;
+    for row in 0..GRID {
+        for col in 0..GRID {
+            let x = i64::from(target.left) + (2 * col + 1) * w / (2 * GRID);
+            let y = i64::from(target.top) + (2 * row + 1) * h / (2 * GRID);
+            if above.iter().any(|r| {
+                x >= i64::from(r.left)
+                    && x < i64::from(r.right)
+                    && y >= i64::from(r.top)
+                    && y < i64::from(r.bottom)
+            }) {
+                covered += 1;
+            }
+        }
+    }
+    (covered * 100 / (GRID * GRID)) as u8
+}
+
 /// Chromium (Chrome, Edge, Electron apps such as VS Code, Slack and T3 Code, WebView2 hosts)
 /// builds its full accessibility tree the first time a UI Automation or MSAA client asks one
 /// of its windows for anything, and keeps it until the app restarts. From then on every page
@@ -399,5 +451,34 @@ mod uia_tests {
             "OpusApp", "_WwG"
         ])));
         assert!(!uia_switches_on_accessibility(&[]));
+    }
+}
+
+#[cfg(test)]
+mod health_tests {
+    use super::{covered_percent, Rect};
+
+    fn r(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
+        Rect {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    #[test]
+    fn coverage_is_measured_on_a_grid() {
+        let target = r(0, 0, 1600, 1000);
+        assert_eq!(covered_percent(target, &[]), 0);
+        assert_eq!(covered_percent(target, &[r(-10, -10, 2000, 2000)]), 100);
+        assert_eq!(covered_percent(target, &[r(0, 0, 800, 1000)]), 50);
+        // Two windows side by side cover it all between them.
+        assert_eq!(
+            covered_percent(target, &[r(0, 0, 800, 1000), r(800, 0, 1600, 1000)]),
+            100
+        );
+        assert_eq!(covered_percent(target, &[r(5000, 0, 6000, 1000)]), 0);
+        assert_eq!(covered_percent(r(0, 0, 0, 0), &[r(0, 0, 10, 10)]), 0);
     }
 }

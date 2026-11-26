@@ -93,6 +93,13 @@ interface ShellWindow extends KnownWindow {
 	pid?: number;
 }
 
+/** At least this much of a Chromium window covered: Chromium treats it as hidden and pauses it. */
+export const COVERED_PERCENT = 90;
+
+export const COVERED_NOTE =
+	"This window is covered by other windows or off-screen, and Chromium pauses windows it can't see, so this outline may be thin or out of date. " +
+	"If something you expect is missing, don't wait or retry: bring the window forward with desktop_window focus (that takes the foreground from the user), or ask the user to.";
+
 const NOT_ACCESSIBLE =
 	"isn't visible to accessibility tools, so it can't be read or operated. Apps that run natively on Wayland aren't " +
 	"reachable; Chromium and Electron apps need --force-renderer-accessibility, Qt apps QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1.";
@@ -156,6 +163,8 @@ class DesktopState {
 	readonly snapshots = new Map<string, SnapshotEntry>();
 	/** The target as the reply's first look found it; later calls in that reply reuse it. */
 	private pinned: { reply: string; window: KnownWindow } | undefined;
+	/** Windows the shell couldn't describe. */
+	private readonly uninspectable = new Set<string>();
 
 	constructor(private readonly deps: DesktopDeps) {}
 
@@ -244,20 +253,28 @@ class DesktopState {
 	}
 
 	/**
-	 * Whether a window found by listing or launching is Chromium-based (it gets the longer snapshot
-	 * budget), asked once from the shell, which tells with Win32 calls only. When the shell can't
-	 * tell (outside Windows it never can), it counts as not Chromium.
+	 * The shell's view of a window right now (Win32 calls only, so free in any app): whether it is
+	 * Chromium-based (a window found by listing or launching learns that here, and gets the longer
+	 * snapshot budget), minimized, off-screen or covered. Undefined when the shell can't tell
+	 * (outside Windows it never can); the window then counts as not Chromium.
 	 */
-	async learnChromium(window: KnownWindow, signal: AbortSignal | undefined): Promise<void> {
-		if (window.chromium !== undefined) return;
+	async inspect(window: KnownWindow, signal: AbortSignal | undefined): Promise<ScreenTarget | undefined> {
+		if (this.uninspectable.has(window.id)) {
+			window.chromium ??= false;
+			return undefined;
+		}
 		try {
 			const data = (await this.deps.requests.request("screen_target", { windowId: window.id }, { timeoutMs: TARGET_TIMEOUT_MS, signal })) as
 				| ScreenTarget
 				| undefined;
-			window.chromium = !!data?.chromium;
+			window.chromium ??= !!data?.chromium;
+			return data;
 		} catch (error) {
 			if (signal?.aborted) throw new DesktopAborted();
-			window.chromium = false;
+			// Not a window the shell knows (outside Windows, or gone): don't ask again.
+			this.uninspectable.add(window.id);
+			window.chromium ??= false;
+			return undefined;
 		}
 	}
 
@@ -295,11 +312,25 @@ class DesktopState {
 
 	/** Observe a window (or drill into a ref). Returns the text for the model. */
 	async observe(
-		options: { window: KnownWindow; root?: string; surface?: string; cap: number; waitFor?: { selector: string; gone: boolean; timeoutMs: number } },
+		options: {
+			window: KnownWindow;
+			root?: string;
+			surface?: string;
+			cap: number;
+			waitFor?: { selector: string; gone: boolean; timeoutMs: number };
+			/** When the tree is too big, a second, shallow snapshot with drill targets (a full observe only). */
+			skeleton?: boolean;
+		},
 		signal: AbortSignal | undefined,
 	): Promise<{ ok: boolean; text: string }> {
 		const { window, root, surface, cap, waitFor } = options;
-		await this.learnChromium(window, signal);
+		const seen = await this.inspect(window, signal);
+		if (seen?.minimized)
+			return {
+				ok: false,
+				text: `${windowName(window)} is minimized, so nothing in it can be read or operated. Restore it with desktop_window restore, then observe again.`,
+			};
+		const hidden = !!window.chromium && (!!seen?.offscreen || (seen?.coveredPercent ?? 0) >= COVERED_PERCENT);
 		const budget = window.chromium ? CHROMIUM_SNAPSHOT_MS : SNAPSHOT_MS;
 		const base = ["snapshot", "-i", "--compact", "--timeout-ms", String(budget)];
 		const scope = root ? ["--root", root] : ["--window-id", window.id, ...(surface ? ["--surface", surface] : [])];
@@ -312,7 +343,7 @@ class DesktopState {
 		let data = snapshotData(envelope);
 		let shown = renderSnapshot(data, cap, !!root);
 		// Too big for one look: a shallow map with drill targets instead (skeleton refs are just as valid).
-		if (shown.cut && !root && !waitFor) {
+		if (shown.cut && !root && !waitFor && options.skeleton !== false) {
 			const skeleton = await this.deps.run([...base, "--skeleton", ...scope], { signal, timeoutMs });
 			if (skeleton.envelope.ok) {
 				this.record(data, window, shown.labels);
@@ -323,7 +354,7 @@ class DesktopState {
 		}
 		this.record(data, window, shown.labels);
 		this.deps.interference?.looked(window.id);
-		return { ok: true, text: shown.text };
+		return { ok: true, text: hidden ? `${COVERED_NOTE}\n\n${shown.text}` : shown.text };
 	}
 }
 
@@ -476,7 +507,7 @@ export function desktopTools(deps: DesktopDeps): DesktopTools {
 				let out = renderAction(label, envelope);
 				let looked = false;
 				if (params.observe !== false) {
-					const after = await state.observe({ window: entry.window, cap: AFTER_ACTION_CAP }, signal);
+					const after = await state.observe({ window: entry.window, cap: AFTER_ACTION_CAP, skeleton: false }, signal);
 					out += `\n\nNow:\n${after.text}`;
 					looked = after.ok;
 				}

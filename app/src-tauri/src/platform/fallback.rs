@@ -125,3 +125,8 @@ pub fn watch_clipboard() {}
 pub fn clipboard_summary() -> Option<crate::clipboard::Summary> {
     None
 }
+
+/// Whether a window is minimized, off-screen or covered: only told on Windows.
+pub fn window_health(_window: WindowHandle) -> Option<super::WindowHealth> {
+    None
+}
