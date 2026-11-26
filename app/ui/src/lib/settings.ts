@@ -62,6 +62,10 @@ export interface Settings {
 		effects: EyeEffects;
 		/** One switch and tuning multipliers per eye motion (SPEC §4). */
 		motion: Motion;
+		/** Lively: sleeping eyes wake when the pointer comes near the pill. */
+		wakeOnHover: boolean;
+		/** Logical px, 0–200: how near counts. */
+		wakeDistance: number;
 		/** Fold the open bar to the pill after `collapseMinutes` with nothing happening (SPEC §3). */
 		autoCollapse: boolean;
 		/** 1–30. */

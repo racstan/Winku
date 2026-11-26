@@ -1757,6 +1757,17 @@
 							{/if}
 						</div>
 					{/each}
+					<div class="motion">
+						<div class="row">
+							<div class="label"><span class="title">Wake when the pointer comes near</span><span class="desc">Sleeping eyes wake as the pointer nears the pill. In Battery saver they wake only when the pointer is right on the eyes.</span></div>
+							<Switch label="Wake when the pointer comes near" checked={settings.eyes.wakeOnHover} onchange={(v) => save({ eyes: { ...settings!.eyes, wakeOnHover: v } })} />
+						</div>
+						{#if settings.eyes.wakeOnHover}
+							<div class="tunes">
+								<Slider label="Distance" unit="px" step={4} value={settings.eyes.wakeDistance} min={0} max={200} onchange={(v) => save({ eyes: { ...settings!.eyes, wakeDistance: v } }, 150)} />
+							</div>
+						{/if}
+					</div>
 					<div class="row">
 						<div class="label"><span class="desc">Battery saver keeps the pill still while the bar is hidden, whatever is switched on here.</span></div>
 						<button type="button" class="btn" onclick={() => save({ eyes: { ...settings!.eyes, motion: defaultMotion() } })}>Reset motion</button>

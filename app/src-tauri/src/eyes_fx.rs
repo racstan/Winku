@@ -6,9 +6,10 @@
 //! `TYPING_MS` after a key press that `hint` saw through Raw Input. Events go out only when the
 //! position moved by `MIN_MOVE` or more. Nothing runs while the setting is off or Battery saver
 //! is on, the eyes are hidden or asleep (the UI says so through `eyes_awake`), or a fullscreen
-//! app has focus. No UI Automation anywhere (ARCHITECTURE "Chromium cost").
+//! app has focus. The one exception: while the eyes sleep in Lively with `wakeOnHover` on, the
+//! cursor is read every 250 ms and a single `pointer-near` event wakes them when it nears the pill. No UI Automation anywhere (ARCHITECTURE "Chromium cost").
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -24,10 +25,18 @@ const TYPING_MS: u64 = 3000;
 const POINTER_FAST: Duration = Duration::from_millis(50);
 const POINTER_IDLE: Duration = Duration::from_millis(150);
 const CARET_EVERY: Duration = Duration::from_millis(250);
+/// While the eyes sleep, the cursor is read this often and nothing else.
+const SLEEP_POLL: Duration = Duration::from_millis(250);
+/// While awake, a pointer near the pill counts as activity at most this often.
+const NEAR_TOUCH_EVERY: Duration = Duration::from_secs(30);
 
 static POINTER_ON: AtomicBool = AtomicBool::new(false);
 static CARET_ON: AtomicBool = AtomicBool::new(false);
 static AWAKE: AtomicBool = AtomicBool::new(true);
+/// Wake distance in logical px while waking for a near pointer is live (Lively, switch on), else -1.
+static WAKE_DISTANCE: AtomicI32 = AtomicI32::new(-1);
+/// `pointer-near` was sent for this sleep; cleared when the eyes are awake again.
+static NEAR_SENT: AtomicBool = AtomicBool::new(false);
 static LAST_KEY: AtomicU64 = AtomicU64::new(0);
 static START: OnceLock<Instant> = OnceLock::new();
 static GATE: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
@@ -46,8 +55,19 @@ pub fn effects_for(settings: &Settings) -> (bool, bool) {
     )
 }
 
+/// The wake distance (logical px) while sleeping eyes should wake for a near pointer: Lively, the
+/// switch on.
+pub fn wake_for(settings: &Settings) -> Option<f64> {
+    let eyes = &settings.eyes;
+    (eyes.lively() && eyes.wake_on_hover).then_some(eyes.wake_distance)
+}
+
 /// Applies the settings; called at start and whenever they change.
 pub fn apply(settings: &Settings) {
+    WAKE_DISTANCE.store(
+        wake_for(settings).map_or(-1, |d| d.round() as i32),
+        Ordering::SeqCst,
+    );
     let (pointer, caret) = effects_for(settings);
     POINTER_ON.store(pointer, Ordering::SeqCst);
     CARET_ON.store(caret, Ordering::SeqCst);
@@ -56,6 +76,9 @@ pub fn apply(settings: &Settings) {
 
 /// The UI says whether the eyes are awake (not asleep, motion allowed).
 pub fn set_awake(awake: bool) {
+    if awake {
+        NEAR_SENT.store(false, Ordering::SeqCst);
+    }
     if AWAKE.swap(awake, Ordering::SeqCst) != awake {
         wake();
     }
@@ -127,7 +150,13 @@ fn emit(app: &AppHandle, event: &str, at: (f64, f64)) {
     );
 }
 
+/// Tells the UI the pointer is near the pill: touch the eyes.
+fn emit_near(app: &AppHandle) {
+    let _ = app.emit_to(crate::window::MAIN, "pointer-near", ());
+}
+
 fn run(app: &AppHandle) {
+    let mut last_near_touch = Instant::now() - NEAR_TOUCH_EVERY;
     let mut last_pointer: Option<(f64, f64)> = None;
     let mut last_caret: Option<(f64, f64)> = None;
     let mut last_move = Instant::now();
@@ -135,7 +164,25 @@ fn run(app: &AppHandle) {
     loop {
         let pointer_on = POINTER_ON.load(Ordering::SeqCst);
         let caret_on = CARET_ON.load(Ordering::SeqCst);
-        let live = AWAKE.load(Ordering::SeqCst) && !crate::fullscreen::active();
+        let awake = AWAKE.load(Ordering::SeqCst);
+        let wake_distance = WAKE_DISTANCE.load(Ordering::SeqCst);
+        if !awake && wake_distance >= 0 && !crate::fullscreen::active() {
+            // Asleep: read the cursor slowly, nothing else, until it comes near once.
+            if NEAR_SENT.load(Ordering::SeqCst) {
+                wait(None);
+                continue;
+            }
+            if let Some(p) = crate::platform::cursor_position() {
+                if crate::window::pill_near(app, p, f64::from(wake_distance)) {
+                    NEAR_SENT.store(true, Ordering::SeqCst);
+                    emit_near(app);
+                    continue;
+                }
+            }
+            wait(Some(SLEEP_POLL));
+            continue;
+        }
+        let live = awake && !crate::fullscreen::active();
         if !live || !(pointer_on || caret_on) {
             last_pointer = None;
             last_caret = None;
@@ -156,6 +203,14 @@ fn run(app: &AppHandle) {
                     last_pointer = Some(at);
                     last_move = Instant::now();
                     emit(app, "pointer", at);
+                    // Hovering near the eyes keeps them awake.
+                    if wake_distance >= 0
+                        && last_near_touch.elapsed() >= NEAR_TOUCH_EVERY
+                        && crate::window::pill_near(app, p, f64::from(wake_distance))
+                    {
+                        last_near_touch = Instant::now();
+                        emit_near(app);
+                    }
                 }
             }
             next = Some(if last_move.elapsed() < Duration::from_secs(2) {
@@ -213,5 +268,23 @@ mod tests {
         s.eyes.effects = "lively".into();
         s.eyes.hidden = true;
         assert_eq!(effects_for(&s), (false, false));
+        assert_eq!(wake_for(&s), None, "hidden");
+    }
+
+    #[test]
+    fn waking_by_proximity_is_lively_only_and_switchable() {
+        let mut s = Settings::default();
+        assert_eq!(wake_for(&s), Some(48.0));
+        s.eyes.wake_distance = 120.0;
+        assert_eq!(wake_for(&s), Some(120.0));
+        s.eyes.wake_on_hover = false;
+        assert_eq!(wake_for(&s), None);
+        s.eyes.wake_on_hover = true;
+        s.eyes.effects = "saver".into();
+        assert_eq!(
+            wake_for(&s),
+            None,
+            "Battery saver wakes only on the eyes themselves"
+        );
     }
 }
