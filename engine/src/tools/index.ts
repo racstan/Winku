@@ -54,7 +54,7 @@ export interface AgentToolDeps {
 	launch?: Launcher;
 	platform?: NodeJS.Platform;
 	/** Computer use, when the agent-desktop CLI is bundled (cli.ts findAgentDesktop). */
-	desktop?: { run: DesktopRunner; ownPids: number[]; interference?: Interference };
+	desktop?: { run: DesktopRunner; ownPids: number[]; interference?: Interference; lookAfterActions?: () => boolean };
 }
 
 const PERMISSION_TIMEOUT_MS = 30 * 60_000;

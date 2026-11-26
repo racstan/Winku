@@ -35,6 +35,7 @@ import { Interference } from "./tools/desktop/index.ts";
 import { installImageDrop } from "./tools/images.ts";
 import { activeToolNames, type AnyTool, agentTools } from "./tools/index.ts";
 import { type PermissionPolicy, policyFrom } from "./tools/permission.ts";
+import { limitsFrom } from "./tools/run-guard.ts";
 import { hasRipgrep, localShells } from "./tools/shell.ts";
 import { VoiceProfiles, voiceTools } from "./voice.ts";
 
@@ -42,7 +43,7 @@ import { VoiceProfiles, voiceTools } from "./voice.ts";
 export type EngineConfig = ConfigureCommand & { faux?: FauxOptions };
 
 /** configure fields that update in place, without reopening the session (so a running reply carries on). */
-const LIVE_FIELDS = ["id", "type", "askBeforeRunning", "alwaysAllow", "searchApiKey", "memoryRecall", "memoryTidy", "memoryLearn"] as const;
+const LIVE_FIELDS = ["id", "type", "askBeforeRunning", "alwaysAllow", "searchApiKey", "memoryRecall", "memoryTidy", "memoryLearn", "agent"] as const;
 
 /** The memory tools, active in every thread. */
 const MEMORY_TOOLS = ["memory_save", "memory_read", "memory_search", "voice_propose"];
@@ -199,7 +200,7 @@ export class Engine {
 	}
 
 	private applyLive(config: EngineConfig): void {
-		this.policy = policyFrom(!!config.askBeforeRunning, config.alwaysAllow ?? []);
+		this.policy = policyFrom(!!config.askBeforeRunning, config.alwaysAllow ?? [], config.agent?.askBeforeRisky !== false);
 		this.searchApiKey = config.searchApiKey || undefined;
 		if (config.memoryTidy === false) this.disarmIdleTidy();
 	}
@@ -539,7 +540,9 @@ export class Engine {
 		if (!bin || !this.config) return {};
 		const run = cliRunner(bin, join(this.config.dataDir, "engine", "agent-desktop"));
 		// The shell started the engine: its windows are Winku's.
-		return { desktop: { run, ownPids: [process.ppid], interference: this.interference } };
+		return {
+			desktop: { run, ownPids: [process.ppid], interference: this.interference, lookAfterActions: () => this.config?.agent?.lookAfterActions !== false },
+		};
 	}
 
 	private tools() {
@@ -556,6 +559,7 @@ export class Engine {
 			spoken: () => this.replies.activePromptSpoken,
 			supportsImages: () => modelInfo(this.model).supportsImages,
 			searchKey: () => this.searchApiKey,
+			runLimits: () => limitsFrom(this.config?.agent),
 			...this.desktop(),
 		});
 		const memory = memoryTools(

@@ -17,10 +17,12 @@ export interface PermissionPolicy {
 	askBeforeRunning: boolean;
 	/** Lower-cased allowKeys. */
 	alwaysAllow: Set<string>;
+	/** Settings › Agent: ask before a risky action (GateCheck.risky) even when "Ask before running" is off. */
+	askBeforeRisky: boolean;
 }
 
-export function policyFrom(askBeforeRunning: boolean, alwaysAllow: readonly string[]): PermissionPolicy {
-	return { askBeforeRunning, alwaysAllow: new Set(alwaysAllow.map((k) => k.toLowerCase())) };
+export function policyFrom(askBeforeRunning: boolean, alwaysAllow: readonly string[], askBeforeRisky = false): PermissionPolicy {
+	return { askBeforeRunning, alwaysAllow: new Set(alwaysAllow.map((k) => k.toLowerCase())), askBeforeRisky };
 }
 
 /** First word of a command line, without quotes or a leading call operator: "Remove-Item", "git". */
@@ -52,6 +54,8 @@ export interface GateCheck {
 	allowKey: string;
 	/** Whether alwaysAllow may skip asking. */
 	coverable: boolean;
+	/** Sends, deletes, buys, pays or submits something: asked about when askBeforeRisky is on, and never covered by alwaysAllow. */
+	risky?: boolean;
 }
 
 /** What to show the user and the key for "Always allow", for a gated tool call. */
@@ -108,10 +112,11 @@ export interface GateDeps {
 export async function checkPermission(tool: string, args: Record<string, unknown>, deps: GateDeps, signal?: AbortSignal): Promise<void> {
 	const policy = deps.policy();
 	if (!GATED_TOOLS.has(tool)) return;
-	if (!policy.askBeforeRunning && !(ASK_IN_SCHEDULED_RUN.has(tool) && deps.scheduled?.())) return;
 	const call = deps.describe?.(tool, args) ?? describeCall(tool, args, deps.home);
+	const risky = policy.askBeforeRisky && !!call.risky;
+	if (!risky && !policy.askBeforeRunning && !(ASK_IN_SCHEDULED_RUN.has(tool) && deps.scheduled?.())) return;
 	const key = call.allowKey.toLowerCase();
-	if (call.coverable && policy.alwaysAllow.has(key)) return;
+	if (!risky && call.coverable && policy.alwaysAllow.has(key)) return;
 	const replyId = deps.replyId();
 	let decision: unknown;
 	try {

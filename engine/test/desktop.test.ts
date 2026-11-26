@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { Request } from "../src/protocol.ts";
 import { ShellRequests } from "../src/requests.ts";
 import { cliRunner, type DesktopRunner, parseEnvelope } from "../src/tools/desktop/cli.ts";
-import { actionArgs, COVERED_NOTE, desktopTools, Interference, INTERFERENCE_NOTE, TOUCHED_NOTE } from "../src/tools/desktop/index.ts";
+import { actionArgs, COVERED_NOTE, desktopTools, Interference, INTERFERENCE_NOTE, RISKY_LABEL, TOUCHED_NOTE } from "../src/tools/desktop/index.ts";
 import { outline, renderError } from "../src/tools/desktop/render.ts";
 import { type AnyTool, agentTools } from "../src/tools/index.ts";
 import { DECLINED, policyFrom } from "../src/tools/permission.ts";
@@ -33,6 +33,10 @@ interface Rig {
 	/** Answers to screen_target with a windowId (the shell describing that window); others are errors. */
 	described: Record<string, { windowId: string; chromium: boolean; minimized?: boolean; offscreen?: boolean; coveredPercent?: number }>;
 	askBeforeRunning: boolean;
+	askBeforeRisky: boolean;
+	lookAfterActions: boolean;
+	/** allowKeys the user chose "Always allow" for. */
+	alwaysAllowed: string[];
 	decisions: string[];
 	permissionAsks: Record<string, unknown>[];
 }
@@ -48,6 +52,9 @@ function rig(): Rig {
 		reply: "p1",
 		described: {},
 		askBeforeRunning: false,
+		askBeforeRisky: false,
+		lookAfterActions: true,
+		alwaysAllowed: [] as string[],
 		decisions: [] as string[],
 		permissionAsks: [] as Record<string, unknown>[],
 		calls: () =>
@@ -98,7 +105,7 @@ function rig(): Rig {
 		dataDir: () => dir,
 		shells: { powershell: false, bash: undefined },
 		ripgrep: false,
-		policy: () => policyFrom(r.askBeforeRunning, []),
+		policy: () => policyFrom(r.askBeforeRunning, [...r.alwaysAllowed], r.askBeforeRisky),
 		requests: r.requests,
 		replyId: () => r.reply,
 		threadVisuals: () => [],
@@ -106,7 +113,7 @@ function rig(): Rig {
 		spoken: () => false,
 		supportsImages: () => false,
 		searchKey: () => undefined,
-		desktop: { run: (a, o) => r.run(a, o), ownPids: [WINKU_PID], interference: r.interference },
+		desktop: { run: (a, o) => r.run(a, o), ownPids: [WINKU_PID], interference: r.interference, lookAfterActions: () => r.lookAfterActions },
 	});
 	r.tools = new Map(list.map((t) => [t.name, t]));
 	return r;
@@ -489,4 +496,45 @@ test("a screen that never changes: the loop guard nudges, then stops the repeats
 	// The next reply starts afresh.
 	r.reply = "p2";
 	expect(await call(r, "desktop_observe", {})).not.toContain("exact call");
+}, T);
+
+test("Ask before risky actions: clicking Send asks even with Ask before running off and the app always allowed", async () => {
+	const r = rig();
+	r.askBeforeRisky = true;
+	r.alwaysAllowed = ["desktop:notepad"];
+	await call(r, "desktop_observe", {});
+	const state = JSON.parse(readFileSync(join(r.dir, "fake.json"), "utf8"));
+	writeState(r, { ...state, sendButton: true });
+	const seen = await call(r, "desktop_observe", {});
+	expect(seen).toContain('button "Send" @s2:e5');
+	// Ordinary actions don't ask.
+	await call(r, "desktop_act", { ref: "@s2:e2", action: "set_value", text: "hi", observe: false });
+	await call(r, "desktop_act", { ref: "@s2:e3", action: "click", observe: false });
+	expect(r.permissionAsks).toHaveLength(0);
+	// Send does, and "always allow" for the app doesn't cover it.
+	await expect(call(r, "desktop_act", { ref: "@s2:e5", action: "click" })).rejects.toThrow(DECLINED);
+	expect(r.permissionAsks[0]).toMatchObject({ tool: "desktop_act", summary: 'Click button "Send" in notepad.exe "Untitled - Notepad"' });
+	r.decisions.push("allow_once");
+	expect(await call(r, "desktop_act", { ref: "@s2:e5", action: "click", observe: false })).toContain("Click button");
+	// Off: no question.
+	r.askBeforeRisky = false;
+	await call(r, "desktop_act", { ref: "@s2:e5", action: "click", observe: false });
+	expect(r.permissionAsks).toHaveLength(2);
+}, T);
+
+test("risky labels: send, delete, pay, submit…, not words that merely contain them", () => {
+	for (const label of ['button "Send"', 'button "Delete draft"', 'button "Place order"', 'button "Pay now"', 'link "Check out"', 'button "Submit"'])
+		expect(RISKY_LABEL.test(label)).toBe(true);
+	for (const label of ['textfield "Sender"', 'button "Save"', 'link "Payment details"', 'button "Settings"', 'tab "Posts"'])
+		expect(RISKY_LABEL.test(label)).toBe(false);
+}, T);
+
+test("Look again after actions off: an action returns no outline unless the model asks for one", async () => {
+	const r = rig();
+	r.lookAfterActions = false;
+	await call(r, "desktop_observe", {});
+	const quiet = await call(r, "desktop_act", { ref: "@s1:e2", action: "set_value", text: "a" });
+	expect(quiet).not.toContain("Now:");
+	const asked = await call(r, "desktop_act", { ref: "@s1:e2", action: "set_value", text: "b", observe: true });
+	expect(asked).toContain("Now:");
 }, T);

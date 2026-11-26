@@ -79,7 +79,19 @@ export interface DesktopDeps {
 	ownPids: number[];
 	/** The running reply: "the window the user was in" is looked up once per reply and kept. */
 	replyId?: () => string | undefined;
+	/** Settings › Agent: desktop_act shows a fresh outline unless the model says otherwise. Default on. */
+	lookAfterActions?: () => boolean;
 }
+
+/**
+ * A control whose label says it sends, deletes, buys, pays or submits something: clicking it is
+ * a risky action (Settings › Agent, "Ask before risky actions").
+ */
+export const RISKY_LABEL =
+	/\b(send|delete|remove|erase|discard|trash|buy|purchase|pay|checkout|check out|place order|order now|submit|confirm|transfer|publish|post|unsubscribe|sign out|log out|uninstall|format)\b/i;
+
+/** Clicks that could set off a risky control. */
+const PRESSING = new Set<Action>(["click", "double_click"]);
 
 interface KnownWindow {
 	id: string;
@@ -487,7 +499,7 @@ export function desktopTools(deps: DesktopDeps): DesktopTools {
 				}),
 			),
 			amount: Type.Optional(Type.Number({ description: "scroll: how far, in scroll units (default 3)" })),
-			observe: Type.Optional(Type.Boolean({ description: "Include a fresh outline after acting (default true)" })),
+			observe: Type.Optional(Type.Boolean({ description: "Include a fresh outline after acting (default: on, unless the user turned it off)" })),
 		}),
 		async execute(_id, params, signal) {
 			try {
@@ -506,7 +518,7 @@ export function desktopTools(deps: DesktopDeps): DesktopTools {
 				if (!envelope.ok) failed(renderError(label, envelope));
 				let out = renderAction(label, envelope);
 				let looked = false;
-				if (params.observe !== false) {
+				if (params.observe ?? deps.lookAfterActions?.() ?? true) {
 					const after = await state.observe({ window: entry.window, cap: AFTER_ACTION_CAP, skeleton: false }, signal);
 					out += `\n\nNow:\n${after.text}`;
 					looked = after.ok;
@@ -679,7 +691,8 @@ export function desktopTools(deps: DesktopDeps): DesktopTools {
 				const what = entry?.labels.get(ref) ?? ref;
 				const value = action === "type" || action === "set_value" || action === "select" ? ` to ${JSON.stringify(clip(str("text"), 60))}` : "";
 				const where = entry ? ` in ${windowName(entry.window)}` : "";
-				return { summary: `${verb} ${what}${value}${where}`, allowKey: appKey(entry?.window), coverable: true };
+				const risky = !!action && PRESSING.has(action) && RISKY_LABEL.test(what);
+				return { summary: `${verb} ${what}${value}${where}`, allowKey: appKey(entry?.window), coverable: true, risky };
 			}
 			case "desktop_press": {
 				const window = str("window") ? state.windows.get(str("window")) : undefined;

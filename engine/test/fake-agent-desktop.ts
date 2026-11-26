@@ -11,6 +11,8 @@ interface State {
 	snapshots: number;
 	/** Rows of buttons to add, to make a tree too big for one look. */
 	extraButtons: number;
+	/** Show a "Send" button (@sN:e5), for risky-action checks. */
+	sendButton?: boolean;
 	winkuPid: number;
 }
 const state: State = existsSync(statePath)
@@ -49,6 +51,7 @@ function tree(id: string, skeleton: boolean) {
 		{ role: "textfield", name: "Text editor", ref_id: `@${id}:e2`, value: state.text, states: ["focused", "enabled"] },
 		{ role: "button", name: "Save", ref_id: `@${id}:e3` },
 	];
+	if (state.sendButton) children.push({ role: "button", name: "Send", ref_id: `@${id}:e5` });
 	if (state.extraButtons) {
 		const group = {
 			role: "group",

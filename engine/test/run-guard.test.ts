@@ -1,7 +1,7 @@
 // The loop guard (tools/run-guard.ts): step budget, repeats with the same result, repeated failures.
 import { expect, test } from "bun:test";
 import type { AnyTool } from "../src/tools/index.ts";
-import { BUDGET_NOTE, normalize, REPEAT_NUDGE, REPEAT_STOP, RunGuard, type RunLimits } from "../src/tools/run-guard.ts";
+import { BUDGET_NOTE, DEFAULT_LIMITS, limitsFrom, normalize, REPEAT_NUDGE, REPEAT_STOP, RunGuard, type RunLimits, SENSITIVITY } from "../src/tools/run-guard.ts";
 
 function fakeTool(name: string, answer: (params: Record<string, unknown>) => string): AnyTool & { runs: number } {
 	const tool = {
@@ -169,4 +169,12 @@ test("a plain pause between looks at a loading page isn't a repeat; with nothing
 		})(),
 	).rejects.toThrow(REPEAT_STOP(5));
 	expect(seen.some((text) => text.startsWith(REPEAT_NUDGE(3)))).toBe(true);
+});
+
+test("Settings › Agent maps onto the limits; odd values fall back to the defaults", () => {
+	expect(limitsFrom(undefined)).toEqual(DEFAULT_LIMITS);
+	expect(limitsFrom({ maxSteps: 30, loopGuard: "strict" })).toEqual({ maxSteps: 30, ...SENSITIVITY.strict });
+	expect(limitsFrom({ maxSteps: 0, loopGuard: "off" })).toEqual({ maxSteps: 0, nudgeAt: 0, stopAt: 0 });
+	expect(limitsFrom({ maxSteps: -3, loopGuard: "weird" as never })).toEqual(DEFAULT_LIMITS);
+	expect(limitsFrom({ maxSteps: 12.6 }).maxSteps).toBe(13);
 });
