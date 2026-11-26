@@ -20,7 +20,9 @@ const DEBOUNCE: Duration = Duration::from_secs(2);
 /// Mouse movement below this many pixels (summed) is noise, not a hand on the mouse.
 const MOVE_THRESHOLD: i32 = 8;
 
-/// One input event, reduced to what the guard cares about.
+/// One input event, reduced to what the guard cares about. Only the Windows raw-input hook
+/// builds these; elsewhere only the tests do.
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Input {
     Esc,
