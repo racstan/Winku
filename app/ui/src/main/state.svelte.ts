@@ -104,7 +104,7 @@ interface ReadyInfo {
 
 const UNDO_MS = 5000;
 
-/** Tools that act on the machine show the Working look; read-only ones keep Thinking (SPEC ง4). */
+/** Tools that act on the machine show the Working look; read-only ones keep Thinking (SPEC ยง4). */
 export function isActingTool(name: string): boolean {
 	return name.startsWith("desktop_") || name === "bash" || name === "powershell" || name === "write" || name === "edit";
 }
@@ -130,7 +130,7 @@ export class MainState {
 	selectionChip: string | null = $state(null);
 	imageChip: ImageAttachment | null = $state(null);
 	toast: Toast | null = $state(null);
-	/** A computer-use reply is operating the screen: the "please don't touch" hint shows (SPEC ง4). */
+	/** A computer-use reply is operating the screen: the "please don't touch" hint shows (SPEC ยง4). */
 	desktopTask = $state(false);
 	/** The hotkey prefix is held alone: show what each key does. */
 	hotkeyHints = $state(false);
