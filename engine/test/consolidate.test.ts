@@ -229,3 +229,15 @@ test("weekly: a successful tidy starts the clock, then runs a consolidation once
 	expect(off.records.slice(from).some((r) => r.type === "memory_consolidate")).toBe(false);
 	await off.shutdown();
 }, T);
+
+test("consolidation refuses to merge notes into threads.md", async () => {
+	const engine = start();
+	const { id } = seed(engine.dataDir);
+	const m = join(engine.dataDir, "memory");
+	const threads = read(join(m, "threads.md"));
+	const plan = { merge: [{ ids: [id("Oat milk"), id("Oat milk brand")], topic: "threads", title: "Oat milk", content: "Prefers Alpro oat milk." }], rewrite: [], forget: [] };
+	await engine.configure({ faux: { replies: [{ text: JSON.stringify(plan) }] } });
+	expect(await engine.callOk({ type: "memory_consolidate" })).toEqual({ changed: false });
+	expect(read(join(m, "threads.md"))).toBe(threads);
+	expect(read(join(m, "food.md"))).toContain("The oat milk is Alpro.");
+});

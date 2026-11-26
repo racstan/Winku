@@ -281,3 +281,51 @@ test("voice_list lists the profiles with a summary", async () => {
 	]);
 	await engine.shutdown();
 }, T);
+
+test("store: lessons are a core file like the profile, with replace, remove and undo", () => {
+	const dir = tempDir("winku-mem-");
+	ensureStarterFiles(dir);
+	const store = new MemoryStore(dir, () => new Date("2026-11-11T10:00:00Z"));
+	const path = join(dir, "memory", "LESSONS.md");
+	const a = store.saveCore("lessons", { title: "Command first", content: "Wants the command first, explanation only if asked" }, "s1");
+	expect(read(path)).toBe("# Lessons\n\n- Wants the command first, explanation only if asked\n");
+	const b = store.saveCore("lessons", { title: "Spelling", content: "Uses British spelling in work mail" }, "s1");
+	const c = store.saveCore("lessons", { title: "Be brief", content: "Keeps answers to two sentences", replaces: "Wants the command first, explanation only if asked" }, "s1");
+	expect(read(path)).toBe("# Lessons\n\n- Keeps answers to two sentences\n- Uses British spelling in work mail\n");
+	const d = store.saveCore("lessons", { title: "Drop", content: "", replaces: "Uses British spelling in work mail" }, "s1");
+	expect(read(path)).toBe("# Lessons\n\n- Keeps answers to two sentences\n");
+	store.undo(d.saveId, "s1");
+	expect(read(path)).toBe("# Lessons\n\n- Keeps answers to two sentences\n- Uses British spelling in work mail\n");
+	store.undo(c.saveId, "s1");
+	expect(read(path)).toBe("# Lessons\n\n- Wants the command first, explanation only if asked\n- Uses British spelling in work mail\n");
+	store.undo(b.saveId, "s1");
+	store.undo(a.saveId, "s1");
+	expect(existsSync(path)).toBe(false);
+	// A lesson is not a topic name.
+	expect(() => topicSlug("lessons")).toThrow();
+});
+
+test("memory_save kind lesson writes LESSONS.md, the next thread's prompt carries <lessons>, and the instruction tells the model to follow them", async () => {
+	const engine = start();
+	const lesson = (content: string, replaces?: string) => ({
+		toolCalls: [{ name: "memory_save", arguments: { kind: "lesson", title: "Lesson", content, ...(replaces ? { replaces } : {}) } }],
+	});
+	await engine.configure({ faux: { replies: [lesson("Gives the command first"), { text: "ok" }, echo] } });
+	const { end } = await engine.prompt("no, just give me the command");
+	expect(read(join(engine.dataDir, "memory", "LESSONS.md"))).toBe("# Lessons\n\n- Gives the command first\n");
+	expect(end.text).toBe("ok");
+	const saved = engine.records.find((r) => r.type === "memory_saved") as Extract<OutboundMessage, { type: "memory_saved" }>;
+	await engine.callOk({ type: "memory_undo", saveId: saved.saveId });
+	expect(existsSync(join(engine.dataDir, "memory", "LESSONS.md"))).toBe(false);
+	writeFileSync(join(engine.dataDir, "memory", "LESSONS.md"), "# Lessons\n\n- Gives the command first\n");
+	await engine.callOk({ type: "clear" });
+	const prompt = (await engine.prompt("hi")).end.text;
+	expect(prompt).toContain("<lessons>\n- Gives the command first\n</lessons>");
+	expect(prompt).toContain("kind lesson");
+	expect(prompt).toContain("Save without being asked");
+	const overview = await engine.callOk<{ lessons: string }>({ type: "memory_overview" });
+	expect(overview.lessons).toBe("- Gives the command first");
+	await engine.callOk({ type: "memory_core_set", which: "lessons", text: "- Be brief" });
+	expect(read(join(engine.dataDir, "memory", "LESSONS.md"))).toBe("# Lessons\n\n- Be brief\n");
+	await engine.shutdown();
+}, T);

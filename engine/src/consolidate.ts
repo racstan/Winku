@@ -327,6 +327,7 @@ export class Consolidator {
 				let topic: string;
 				try {
 					topic = topicSlug(op.topic);
+					if (topic === THREADS_TOPIC) throw new Error("threads.md is not for notes");
 				} catch {
 					for (const id of op.ids) run.refused.push({ op: "merge", id, reason: "bad topic name" });
 					continue;

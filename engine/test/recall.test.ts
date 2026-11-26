@@ -13,7 +13,7 @@ import {
 } from "../src/memory.ts";
 import type { MemoryOverview, MemoryPreview, OutboundMessage, Request, TranscriptItem } from "../src/protocol.ts";
 import { type Embed, fit, formatRecalled, keywords, namesTopic, PASSAGE_CENTRE, QUERY_CENTRE, RecallIndex, recalledIds, stripRecalled } from "../src/recall.ts";
-import { applyOps, conversationText, parsePlan } from "../src/tidy.ts";
+import { applyOps, conversationText, parsePlan, tidyPrompt } from "../src/tidy.ts";
 import { EngineProcess, removeTempDirs, tempDir } from "./harness.ts";
 
 const running: EngineProcess[] = [];
@@ -499,4 +499,47 @@ test("Esc while memory is being searched stops the prompt before it goes out", a
 	expect(await engine.waitFor((r) => r.type === "reply_end" && r.id === "p-esc", from)).toMatchObject({ aborted: true, text: "" });
 	expect(engine.records.slice(from).some((r: OutboundMessage) => r.type === "text_delta")).toBe(false);
 	await engine.shutdown();
+}, T);
+
+test("tidy lessons: ops parse like profile ops, are shown numbered, and are skipped when learning is off", async () => {
+	const plan = parsePlan('{"lessons":[{"op":"add","text":"Gives the command first"},{"op":"replace","line":1,"text":"Keeps it short"},{"op":"remove","line":2},{"op":"bogus"}]}');
+	expect(plan.lessons).toEqual([
+		{ op: "add", text: "Gives the command first" },
+		{ op: "replace", line: 1, text: "Keeps it short" },
+		{ op: "remove", line: 2 },
+	]);
+	const input = { profile: [], goals: [], recentNotes: [], conversation: "User: hi", date: "2026-11-11" };
+	const on = tidyPrompt({ ...input, lessons: ["Be brief", "Use metric"] });
+	expect(on).toContain("<lessons>\n1. Be brief\n2. Use metric\n</lessons>");
+	expect(on).toContain("corrected the assistant");
+	expect(on).toContain("At most 15");
+	expect(on).toContain('"lessons":[]');
+	const off = tidyPrompt(input);
+	expect(off).not.toContain("<lessons>");
+	expect(off).not.toContain("lessons");
+
+	const engine = start();
+	const model = {
+		profile: [],
+		goals: [],
+		lessons: [{ op: "add", text: "Wants the command first, explanation only if asked" }],
+		notes: [],
+		recap: null,
+	};
+	await engine.configure({ memoryTidy: true, faux: { replies: [{ text: "ok" }, { text: JSON.stringify(model) }, { text: "ok" }, { text: JSON.stringify(model) }] } });
+	writeFileSync(join(engine.dataDir, "memory", "LESSONS.md"), "# Lessons\n\n- Uses British spelling in work mail\n");
+	await engine.prompt("No, I said give me just the command, not the explanation, every time please.");
+	expect(await engine.callOk({ type: "memory_tidy" })).toEqual({ changed: true });
+	expect(read(join(engine.dataDir, "memory", "LESSONS.md"))).toBe("# Lessons\n\n- Uses British spelling in work mail\n- Wants the command first, explanation only if asked\n");
+	const log = read(join(engine.dataDir, "engine", "memory-tidy.jsonl")).trim().split("\n");
+	expect(JSON.parse(log[0] as string)).toMatchObject({ reason: "manual", lessons: { before: "# Lessons\n\n- Uses British spelling in work mail\n" } });
+	await engine.shutdown();
+
+	// Learning off: the model is not asked for lessons and none are written, even if it sends some.
+	const quiet = start();
+	await quiet.configure({ memoryTidy: true, memoryLearn: false, faux: { replies: [{ text: "ok" }, { text: JSON.stringify(model) }] } });
+	await quiet.prompt("No, I said give me just the command, not the explanation, every time please.");
+	expect(await quiet.callOk({ type: "memory_tidy" })).toEqual({ changed: false });
+	expect(existsSync(join(quiet.dataDir, "memory", "LESSONS.md"))).toBe(false);
+	await quiet.shutdown();
 }, T);

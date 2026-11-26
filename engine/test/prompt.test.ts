@@ -20,7 +20,7 @@ test("holds the instructions, style and mood instruction, and nothing time-varyi
 	expect(buildSystemPrompt({ assistantStyle: "  " })).not.toContain("assistant_style");
 });
 
-test("has the memory block (about-me, profile, goals, recap, topics) and voice profiles", () => {
+test("has the memory block (about-me, profile, lessons, goals, recap, topics) and voice profiles", () => {
 	const prompt = buildSystemPrompt({
 		assistantStyle: "",
 		aboutMe: "I live in Berlin.",
@@ -29,12 +29,13 @@ test("has the memory block (about-me, profile, goals, recap, topics) and voice p
 			{ name: "casual", content: "Loose." },
 		],
 		profile: "- Likes tea",
+		lessons: "- Gives the command first",
 		goals: "- Ship 0.2 by Friday",
 		recap: "Talked about the release.",
 		noteTopics: ["food", "work"],
 	});
 	expect(prompt).toContain(
-		"<winku_memory>\n<about_me>\nI live in Berlin.\n</about_me>\n<profile>\n- Likes tea\n</profile>\n<goals>\n- Ship 0.2 by Friday\n</goals>\n<recap>\nTalked about the release.\n</recap>\n<note_topics>\nfood, work\n</note_topics>\n</winku_memory>",
+		"<winku_memory>\n<about_me>\nI live in Berlin.\n</about_me>\n<profile>\n- Likes tea\n</profile>\n<lessons>\n- Gives the command first\n</lessons>\n<goals>\n- Ship 0.2 by Friday\n</goals>\n<recap>\nTalked about the release.\n</recap>\n<note_topics>\nfood, work\n</note_topics>\n</winku_memory>",
 	);
 	expect(prompt.indexOf('name="casual"')).toBeLessThan(prompt.indexOf('name="work"'));
 	expect(prompt).toContain("Never say you don't know or can't remember".replace("Never", "never"));
