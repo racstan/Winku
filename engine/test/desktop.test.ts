@@ -10,6 +10,7 @@ import { actionArgs, COVERED_NOTE, desktopTools, Interference, INTERFERENCE_NOTE
 import { outline, renderError } from "../src/tools/desktop/render.ts";
 import { type AnyTool, agentTools } from "../src/tools/index.ts";
 import { DECLINED, policyFrom } from "../src/tools/permission.ts";
+import { DEFAULT_LIMITS, REPEAT_NUDGE, REPEAT_STOP } from "../src/tools/run-guard.ts";
 import { removeTempDirs, tempDir } from "./harness.ts";
 
 afterAll(removeTempDirs);
@@ -475,4 +476,17 @@ test("the outline after an action is never a second, shallow snapshot", async ()
 	const after = r.calls().slice(before);
 	expect(after.filter((c) => c.args[0] === "snapshot").length).toBe(1);
 	expect(after.some((c) => c.args.includes("--skeleton"))).toBe(false);
+}, T);
+
+test("a screen that never changes: the loop guard nudges, then stops the repeats", async () => {
+	const r = rig();
+	for (let i = 0; i < 2; i++) expect(await call(r, "desktop_observe", {})).not.toContain("exact call");
+	expect((await call(r, "desktop_observe", {})).startsWith(REPEAT_NUDGE(3))).toBe(true);
+	await call(r, "desktop_observe", {});
+	const snapshots = r.calls().filter((c) => c.args[0] === "snapshot").length;
+	await expect(call(r, "desktop_observe", {})).rejects.toThrow(REPEAT_STOP(DEFAULT_LIMITS.stopAt));
+	expect(r.calls().filter((c) => c.args[0] === "snapshot").length).toBe(snapshots);
+	// The next reply starts afresh.
+	r.reply = "p2";
+	expect(await call(r, "desktop_observe", {})).not.toContain("exact call");
 }, T);
