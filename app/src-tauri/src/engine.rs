@@ -260,8 +260,9 @@ enum Route {
     Result(String),
     /// Answer a `screen_capture` Request ourselves.
     ScreenCapture { id: String, include_image: bool },
-    /// Answer a `screen_target` Request ourselves (computer use).
-    ScreenTarget { id: String },
+    /// Answer a `screen_target` Request ourselves (computer use); `window` names a window to
+    /// describe instead of the target.
+    ScreenTarget { id: String, window: Option<String> },
     /// Answer a `clipboard_read` Request ourselves.
     ClipboardRead { id: String, params: Value },
     /// Answer a `clipboard_write` Request ourselves.
@@ -301,7 +302,10 @@ fn route(record: &Value) -> Route {
                     id,
                     include_image: record["params"]["includeImage"].as_bool() == Some(true),
                 },
-                Some("screen_target") => Route::ScreenTarget { id },
+                Some("screen_target") => Route::ScreenTarget {
+                    id,
+                    window: record["params"]["windowId"].as_str().map(str::to_string),
+                },
                 Some("clipboard_read") => Route::ClipboardRead {
                     id,
                     params: record["params"].clone(),
@@ -380,10 +384,10 @@ fn read_loop(app: AppHandle, stdout: std::process::ChildStdout, started: Instant
                         .send(&crate::capture::response(&id, outcome));
                 });
             }
-            Route::ScreenTarget { id } => {
+            Route::ScreenTarget { id, window } => {
                 let app = app.clone();
                 std::thread::spawn(move || {
-                    let outcome = crate::capture::screen_target(&app);
+                    let outcome = crate::capture::screen_target(&app, window.as_deref());
                     let _ = app
                         .state::<Engine>()
                         .send(&crate::capture::response_with(&id, outcome));
@@ -581,7 +585,19 @@ mod tests {
             route(
                 &json!({ "type": "request", "id": "r5", "method": "screen_target", "params": {} })
             ),
-            Route::ScreenTarget { id: "r5".into() }
+            Route::ScreenTarget {
+                id: "r5".into(),
+                window: None
+            }
+        );
+        assert_eq!(
+            route(
+                &json!({ "type": "request", "id": "r7", "method": "screen_target", "params": { "windowId": "w-42" } })
+            ),
+            Route::ScreenTarget {
+                id: "r7".into(),
+                window: Some("w-42".into())
+            }
         );
         assert_eq!(
             route(

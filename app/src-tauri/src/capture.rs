@@ -462,10 +462,30 @@ fn read_text(chromium: bool, has_image: bool) -> bool {
     !(chromium && has_image)
 }
 
-/// Answers an engine `screen_target` Request: the window computer use works in. Win32 calls
-/// only (no UI Automation), so it is free in any app.
-pub fn screen_target(app: &AppHandle) -> Result<ScreenTarget, String> {
-    let window = request_window(app)?;
+/// The window a `screen_target` Request names by agent-desktop id: `w-<HWND>` on Windows. None
+/// elsewhere (agent-desktop's ids there aren't windows the shell knows) or when it doesn't parse.
+fn named_window(id: &str) -> Option<WindowHandle> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let raw: usize = id.strip_prefix("w-")?.parse().ok()?;
+    (raw != 0).then_some(WindowHandle(raw as isize))
+}
+
+/// Answers an engine `screen_target` Request: the window computer use works in, or with
+/// `window_id` that window (so the engine learns whether a window it listed is Chromium). Win32
+/// calls only (no UI Automation), so it is free in any app.
+pub fn screen_target(app: &AppHandle, window_id: Option<&str>) -> Result<ScreenTarget, String> {
+    let window = match window_id {
+        Some(id) => {
+            let window = named_window(id).ok_or_else(|| format!("unknown window {id}"))?;
+            if platform::window_rect(window).is_none() || platform::is_own_window(window) {
+                return Err(format!("no window {id}"));
+            }
+            window
+        }
+        None => request_window(app)?,
+    };
     Ok(ScreenTarget {
         window_id: agent_desktop_window_id(window),
         app: non_empty(platform::process_name(window), usize::MAX),
@@ -551,6 +571,18 @@ mod tests {
         let decoder = png::Decoder::new(std::io::Cursor::new(bytes));
         let reader = decoder.read_info().unwrap();
         assert_eq!((reader.info().width, reader.info().height), (1568, 8));
+    }
+
+    #[test]
+    fn named_windows_are_agent_desktop_ids() {
+        if cfg!(windows) {
+            assert_eq!(named_window("w-4242"), Some(WindowHandle(4242)));
+        } else {
+            assert_eq!(named_window("w-4242"), None);
+        }
+        assert_eq!(named_window("w-0"), None);
+        assert_eq!(named_window("4242"), None);
+        assert_eq!(named_window("w-x"), None);
     }
 
     #[test]

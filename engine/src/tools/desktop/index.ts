@@ -77,6 +77,8 @@ export interface DesktopDeps {
 	requests: ShellRequests;
 	/** Process ids whose windows are Winku's own (the shell). */
 	ownPids: number[];
+	/** The running reply: "the window the user was in" is looked up once per reply and kept. */
+	replyId?: () => string | undefined;
 }
 
 interface KnownWindow {
@@ -152,6 +154,8 @@ type WindowAction = (typeof WINDOW_ACTIONS)[number];
 class DesktopState {
 	readonly windows = new Map<string, KnownWindow>();
 	readonly snapshots = new Map<string, SnapshotEntry>();
+	/** The target as the reply's first look found it; later calls in that reply reuse it. */
+	private pinned: { reply: string; window: KnownWindow } | undefined;
 
 	constructor(private readonly deps: DesktopDeps) {}
 
@@ -159,8 +163,20 @@ class DesktopState {
 		return (row.pid !== undefined && this.deps.ownPids.includes(row.pid)) || OWN_APP.test(row.app_name ?? "");
 	}
 
-	/** The window the user was in before the bar, from the shell. */
+	/**
+	 * The window the user was in before the bar, from the shell, looked up on the reply's first use
+	 * and kept for the rest of it: if the bar folds or the user moves on to another window mid-task,
+	 * "the window" doesn't silently become the one they are working in now.
+	 */
 	async target(signal: AbortSignal | undefined): Promise<KnownWindow> {
+		const reply = this.deps.replyId?.();
+		if (reply !== undefined && this.pinned?.reply === reply) return this.pinned.window;
+		const window = await this.lookUpTarget(signal);
+		if (reply !== undefined) this.pinned = { reply, window };
+		return window;
+	}
+
+	private async lookUpTarget(signal: AbortSignal | undefined): Promise<KnownWindow> {
 		let data: ScreenTarget | undefined;
 		try {
 			data = (await this.deps.requests.request("screen_target", {}, { timeoutMs: TARGET_TIMEOUT_MS, signal })) as ScreenTarget;
@@ -221,9 +237,28 @@ class DesktopState {
 		const mine = rows.filter((row) => row && typeof row.id === "string" && !this.isOwn(row));
 		for (const row of mine) {
 			const prev = this.windows.get(row.id);
-			this.windows.set(row.id, { ...prev, id: row.id, app: row.app_name, title: row.title });
+			// The app name the shell gave first stays (permission summaries use it); titles change.
+			this.windows.set(row.id, { ...prev, id: row.id, app: prev?.app ?? row.app_name, title: row.title });
 		}
 		return mine;
+	}
+
+	/**
+	 * Whether a window found by listing or launching is Chromium-based (it gets the longer snapshot
+	 * budget), asked once from the shell, which tells with Win32 calls only. When the shell can't
+	 * tell (outside Windows it never can), it counts as not Chromium.
+	 */
+	async learnChromium(window: KnownWindow, signal: AbortSignal | undefined): Promise<void> {
+		if (window.chromium !== undefined) return;
+		try {
+			const data = (await this.deps.requests.request("screen_target", { windowId: window.id }, { timeoutMs: TARGET_TIMEOUT_MS, signal })) as
+				| ScreenTarget
+				| undefined;
+			window.chromium = !!data?.chromium;
+		} catch (error) {
+			if (signal?.aborted) throw new DesktopAborted();
+			window.chromium = false;
+		}
 	}
 
 	/** A window the model named, or the target. Winku's own windows are refused. */
@@ -264,6 +299,7 @@ class DesktopState {
 		signal: AbortSignal | undefined,
 	): Promise<{ ok: boolean; text: string }> {
 		const { window, root, surface, cap, waitFor } = options;
+		await this.learnChromium(window, signal);
 		const budget = window.chromium ? CHROMIUM_SNAPSHOT_MS : SNAPSHOT_MS;
 		const base = ["snapshot", "-i", "--compact", "--timeout-ms", String(budget)];
 		const scope = root ? ["--root", root] : ["--window-id", window.id, ...(surface ? ["--surface", surface] : [])];

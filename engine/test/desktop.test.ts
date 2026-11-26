@@ -27,6 +27,10 @@ interface Rig {
 	/** Answer screen_target with this (or an error when undefined). */
 	target: { windowId: string; app?: string; windowTitle?: string; chromium: boolean; pid?: number } | undefined;
 	interference: Interference;
+	/** The running reply's id. */
+	reply: string;
+	/** Answers to screen_target with a windowId (the shell describing that window); others are errors. */
+	described: Record<string, { windowId: string; chromium: boolean }>;
 	askBeforeRunning: boolean;
 	decisions: string[];
 	permissionAsks: Record<string, unknown>[];
@@ -40,6 +44,8 @@ function rig(): Rig {
 		sent: [] as Request[],
 		target: { windowId: "w-1001", app: "notepad.exe", windowTitle: "Untitled - Notepad", chromium: false },
 		interference: new Interference(),
+		reply: "p1",
+		described: {},
 		askBeforeRunning: false,
 		decisions: [] as string[],
 		permissionAsks: [] as Record<string, unknown>[],
@@ -52,7 +58,15 @@ function rig(): Rig {
 	r.requests = new ShellRequests((request) => {
 		r.sent.push(request);
 		queueMicrotask(() => {
-			if (request.method === "screen_target")
+			const named = (request.params as { windowId?: string }).windowId;
+			if (request.method === "screen_target" && named) {
+				const described = r.described[named];
+				r.requests.handle(
+					described
+						? { type: "response", id: request.id, ok: true, data: described }
+						: { type: "response", id: request.id, ok: false, error: `no window ${named}` },
+				);
+			} else if (request.method === "screen_target")
 				r.requests.handle(
 					r.target
 						? { type: "response", id: request.id, ok: true, data: r.target }
@@ -85,7 +99,7 @@ function rig(): Rig {
 		ripgrep: false,
 		policy: () => policyFrom(r.askBeforeRunning, []),
 		requests: r.requests,
-		replyId: () => "p1",
+		replyId: () => r.reply,
 		threadVisuals: () => [],
 		scheduledRun: () => undefined,
 		spoken: () => false,
@@ -220,6 +234,7 @@ test("Winku's own windows are never listed, observed or acted on", async () => {
 	expect(r.calls().some((c) => c.args.includes("w-2002") || c.args.includes("w-3003"))).toBe(false);
 	// No target window (the shell found none, or only Winku): nothing runs.
 	r.target = undefined;
+	r.reply = "p2";
 	await expect(call(r, "desktop_observe", {})).rejects.toThrow("Couldn't tell which window");
 }, T);
 
@@ -291,6 +306,7 @@ test("with a pid (Linux), the shell's window is found among agent-desktop's by p
 	expect(r.calls().filter((c) => c.args[0] === "list-windows").length).toBe(1);
 
 	r.target = { windowId: "w-90002", app: "gedit", windowTitle: "Other", chromium: false, pid: 999 };
+	r.reply = "p2";
 	await expect(call(r, "desktop_observe", {})).rejects.toThrow("isn't visible to accessibility tools");
 
 	// look_at_screen leaves out the shell's id, which desktop_* tools don't take.
@@ -388,4 +404,36 @@ test("input whose window is unknown holds back physical input everywhere until a
 	await expect(call(r, "desktop_press", { keys: "return" })).rejects.toThrow(INTERFERENCE_NOTE);
 	await call(r, "desktop_observe", {});
 	expect(await call(r, "desktop_press", { keys: "return" })).toContain("Press return");
+}, T);
+
+test("the target is looked up once per reply and kept, even if the user moves to another window", async () => {
+	const r = rig();
+	const targets = () => r.sent.filter((q) => q.method === "screen_target").length;
+	await call(r, "desktop_observe", {});
+	expect(targets()).toBe(1);
+	// The user moves on: the shell would now name another window. This reply keeps the first one.
+	r.target = { windowId: "w-7777", app: "code.exe", windowTitle: "main.rs", chromium: true };
+	await call(r, "desktop_observe", {});
+	expect(await call(r, "desktop_press", { keys: "return" })).toContain("Untitled - Notepad");
+	expect(targets()).toBe(1);
+	// The next reply asks again.
+	r.reply = "p2";
+	await expect(call(r, "desktop_observe", {})).rejects.toThrow();
+	expect(targets()).toBe(2);
+}, T);
+
+test("a window found by listing learns from the shell whether it is Chromium, once", async () => {
+	const r = rig();
+	r.described["w-1001"] = { windowId: "w-1001", chromium: true };
+	await call(r, "desktop_observe", { window: "w-1001" });
+	await call(r, "desktop_observe", { window: "w-1001" });
+	const asked = r.sent.filter((q) => q.method === "screen_target" && (q.params as { windowId?: string }).windowId === "w-1001");
+	expect(asked.length).toBe(1);
+	const snapshots = r.calls().filter((c) => c.args[0] === "snapshot");
+	expect(snapshots.every((c) => c.args.includes("15000"))).toBe(true);
+
+	// A window the shell can't describe gets the normal budget.
+	const other = rig();
+	await call(other, "desktop_observe", { window: "w-1001" });
+	expect(other.calls().find((c) => c.args[0] === "snapshot")?.args).toContain("4000");
 }, T);
