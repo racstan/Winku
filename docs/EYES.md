@@ -6,6 +6,7 @@ The eyes show what Winku is doing. They turn teal while you talk, amber while th
   <img src="media/eyes.png" alt="The main eye states: idle, listening, thinking, speaking, happy, hearts, sad, surprised, pondering, error, cleared, sleeping and drawing. More moods are described below." width="720">
 </p>
 
+- **Working.** When Winku acts, running a command, writing a file or operating an app for you, the eyes narrow in focus, turn warm orange and break a sweat, while a band of dots scans along the bar. While it operates your screen a small hint says not to touch, and `Esc` stops it. Move the mouse or type in the middle and the eyes look worried, and Winku looks at the screen again before carrying on.
 - **Context.** The lids droop a little as the conversation fills the model's context, so you can tell when it's time to clear it.
 - **Thinking level.** At rest, the colour shows how hard the model thinks: pale mint when off, through cyan, to indigo at the most. `Ctrl+Alt+T` changes it, and the eyes hop when it goes up.
 - **The dot field.** Behind the eyes, a grid of dots lights up with what Winku is doing: rings while you talk, specks drifting off while it thinks, a voice meter while it speaks.
