@@ -668,6 +668,18 @@
 		notesView = view;
 	}
 
+	function saveAgent(patch: Partial<Settings["agent"]>, debounce = 0) {
+		if (!settings) return;
+		save({ agent: { ...settings.agent, ...patch } }, debounce);
+	}
+
+	const loopGuardOptions: SelectOption<Settings["agent"]["loopGuard"]>[] = [
+		{ value: "relaxed", label: "Relaxed", hint: "Speaks up at the 4th identical step, stops at the 7th" },
+		{ value: "normal", label: "Normal", hint: "Speaks up at the 3rd identical step, stops at the 5th" },
+		{ value: "strict", label: "Strict", hint: "Speaks up at the 2nd identical step, stops at the 3rd" },
+		{ value: "off", label: "Off", hint: "Never stops a repeat (the step limit still applies)" },
+	];
+
 	function saveMemory(patch: Partial<Settings["memory"]>) {
 		if (!settings) return;
 		save({ memory: { ...settings.memory, ...patch } });
@@ -855,6 +867,7 @@
 		{ id: "model", name: "Model", desc: "The AI model Winku talks to.", alert: settings !== null && !settings.main },
 		{ id: "conversation", name: "Conversation", desc: "How Winku talks to you, and when it summarizes.", alert: false },
 		{ id: "tools", name: "Tools", desc: "What Winku may do on this computer.", alert: false },
+		{ id: "agent", name: "Agent", desc: "How Winku works through tasks on your screen and in apps.", alert: false },
 		{
 			id: "speech",
 			name: "Speech",
@@ -873,10 +886,10 @@
 		},
 		{ id: "app", name: "App", desc: "Startup and updates.", alert: false },
 	]);
-	const pageIds = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "eyes", "schedules", "app"];
+	const pageIds = ["model", "conversation", "tools", "agent", "speech", "memory", "actions", "keys", "eyes", "schedules", "app"];
 	/** The section list, in three short groups so it reads at a glance. */
 	const NAV_GROUPS = [
-		{ label: "Assistant", ids: ["model", "conversation", "tools", "memory"] },
+		{ label: "Assistant", ids: ["model", "conversation", "tools", "agent", "memory"] },
 		{ label: "Controls", ids: ["speech", "actions", "keys"] },
 		{ label: "Winku", ids: ["eyes", "schedules", "app"] },
 	];
@@ -1329,6 +1342,48 @@
 				{#if voiceError}
 					<p class="message bad" role="alert">{voiceError}</p>
 				{/if}
+			{:else if page === "agent"}
+				<div class="group">
+					<div class="row">
+						<div class="label">
+							<span class="title">Steps per task</span>
+							<span class="desc">The most actions Winku takes for one message before it stops and tells you where it got to. 0 means no limit.</span>
+						</div>
+						<input
+							type="number"
+							min="0"
+							step="10"
+							class="short"
+							aria-label="Steps per task"
+							value={settings.agent.maxSteps}
+							oninput={(e) => {
+								const value = Number(e.currentTarget.value);
+								if (Number.isFinite(value) && value >= 0) saveAgent({ maxSteps: Math.round(value) }, 500);
+							}}
+						/>
+					</div>
+					<div class="row">
+						<div class="label">
+							<span class="title">Loop guard</span>
+							<span class="desc">When Winku repeats the same step and nothing changes, it is told to try something else, then to stop and ask you.</span>
+						</div>
+						<Select label="Loop guard" options={loopGuardOptions} value={settings.agent.loopGuard} onchange={(v) => saveAgent({ loopGuard: v })} />
+					</div>
+					<div class="row">
+						<div class="label">
+							<span class="title">Ask before risky actions</span>
+							<span class="desc">Check with me before Winku clicks something that sends, deletes, buys, pays or submits, even when "Ask before running" is off.</span>
+						</div>
+						<Switch label="Ask before risky actions" checked={settings.agent.askBeforeRisky} onchange={(v) => saveAgent({ askBeforeRisky: v })} />
+					</div>
+					<div class="row">
+						<div class="label">
+							<span class="title">Look again after each action</span>
+							<span class="desc">Winku reads the window again after every click or entry to check it worked. Turning it off is faster but makes mistakes likelier.</span>
+						</div>
+						<Switch label="Look again after each action" checked={settings.agent.lookAfterActions} onchange={(v) => saveAgent({ lookAfterActions: v })} />
+					</div>
+				</div>
 			{:else if page === "memory"}
 				<div class="group">
 					<div class="row">

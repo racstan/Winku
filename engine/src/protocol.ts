@@ -285,6 +285,20 @@ export interface ConfigureCommand {
 	memoryTidy?: boolean;
 	/** settings.memory.learn: lessons from tidy, a tidy every 6 messages and weekly consolidation (SPEC §9). Absent = on. */
 	memoryLearn?: boolean;
+	/** Settings › Agent. Absent fields take their defaults. */
+	agent?: AgentSettings;
+}
+
+/** Settings › Agent: limits and checks for agent runs. */
+export interface AgentSettings {
+	/** Tool calls per reply; 0 = no limit. Default 80. */
+	maxSteps?: number;
+	/** How soon repeats are called out. Default "normal". */
+	loopGuard?: "relaxed" | "normal" | "strict" | "off";
+	/** Ask before clicking a control that sends, deletes, buys, pays or submits. Default on. */
+	askBeforeRisky?: boolean;
+	/** After a desktop action, read the window again and show it. Default on. */
+	lookAfterActions?: boolean;
 }
 
 export type ConsolidateReason = "auto" | "manual";

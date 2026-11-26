@@ -41,6 +41,7 @@ pub struct Settings {
     pub eyes: Eyes,
     pub voice: Voice,
     pub memory: Memory,
+    pub agent: Agent,
     pub updates: String,
     pub launch_at_login: bool,
     #[serde(flatten)]
@@ -313,6 +314,35 @@ impl Default for Memory {
     }
 }
 
+/// Settings › Agent: limits and checks for agent runs (SPEC "No endless loops"), passed to the
+/// engine as `agent` in `configure`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Agent {
+    /// Tool calls per reply; 0 = no limit.
+    pub max_steps: u32,
+    /// How soon repeats are called out: "relaxed", "normal", "strict" or "off".
+    pub loop_guard: String,
+    /// Ask before clicking a control that sends, deletes, buys, pays or submits.
+    pub ask_before_risky: bool,
+    /// After a desktop action, read the window again and show the result.
+    pub look_after_actions: bool,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Agent {
+    fn default() -> Self {
+        Self {
+            max_steps: 80,
+            loop_guard: "normal".into(),
+            ask_before_risky: true,
+            look_after_actions: true,
+            extra: Extra::new(),
+        }
+    }
+}
+
 /// Install updates automatically, except on macOS: there the app is signed ad hoc, so each
 /// update loses the permissions granted to the last build (docs/adr/0005-macos-unsigned-build.md),
 /// and the user should choose when that happens.
@@ -341,6 +371,7 @@ impl Default for Settings {
             eyes: Eyes::default(),
             voice: Voice::default(),
             memory: Memory::default(),
+            agent: Agent::default(),
             updates: DEFAULT_UPDATES.into(),
             launch_at_login: true,
             extra: Extra::new(),
@@ -550,6 +581,12 @@ impl Settings {
             "memoryRecall": self.memory.recall,
             "memoryTidy": self.memory.tidy,
             "memoryLearn": self.memory.learn,
+            "agent": {
+                "maxSteps": self.agent.max_steps,
+                "loopGuard": self.agent.loop_guard,
+                "askBeforeRisky": self.agent.ask_before_risky,
+                "lookAfterActions": self.agent.look_after_actions,
+            },
         });
         if let Some(key) = api_key {
             message["apiKey"] = json!(key);
@@ -761,6 +798,10 @@ mod tests {
         assert_eq!(value["contextLimit"], 250_000);
         assert_eq!(value["compactionReserveTokens"], Value::Null);
         assert_eq!(value["askBeforeRunning"], false);
+        assert_eq!(
+            value["agent"],
+            json!({ "maxSteps": 80, "loopGuard": "normal", "askBeforeRisky": true, "lookAfterActions": true })
+        );
         assert_eq!(value["voiceProfiles"]["default"], "casual");
         assert_eq!(value["hotkeys"]["summon"], "Ctrl+Alt+Space");
         assert_eq!(value["hotkeys"]["cycleThinking"], "Ctrl+Alt+T");
@@ -1072,11 +1113,14 @@ mod tests {
         assert_eq!(message["memoryRecall"], true);
         assert_eq!(message["memoryTidy"], true);
         assert_eq!(message["memoryLearn"], true);
+        assert_eq!(message["agent"]["maxSteps"], 80);
+        settings.agent.max_steps = 10;
         settings.memory.recall = false;
         let off = settings
             .configure_command(Path::new("/d"), None, None)
             .unwrap();
         assert_eq!(off["memoryRecall"], false);
+        assert_eq!(off["agent"]["maxSteps"], 10);
     }
 
     #[test]

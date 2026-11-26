@@ -3,6 +3,7 @@ import type { ActionSpec, ModelChoice, ProviderConfig, SpeechLength } from "../.
 
 export type ReplyMode = "mirror" | "always_voice" | "always_text";
 export type UpdateMode = "auto" | "notify" | "off";
+export type LoopGuard = "relaxed" | "normal" | "strict" | "off";
 
 export interface Hotkeys {
 	summon: string;
@@ -98,6 +99,16 @@ export interface Settings {
 		tidy: boolean;
 		/** Automatic learning: lessons from tidy, a tidy every 6 messages, weekly consolidation (SPEC §9). */
 		learn: boolean;
+	};
+	/** Settings › Agent: limits and checks for agent runs (SPEC "No endless loops"). */
+	agent: {
+		/** Tool calls per reply; 0 = no limit. */
+		maxSteps: number;
+		loopGuard: LoopGuard;
+		/** Ask before clicking a control that sends, deletes, buys, pays or submits. */
+		askBeforeRisky: boolean;
+		/** After a desktop action, read the window again and show the result. */
+		lookAfterActions: boolean;
 	};
 	updates: UpdateMode;
 	launchAtLogin: boolean;

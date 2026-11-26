@@ -3,6 +3,7 @@
 // the result first; past the limit the call isn't run and the model is told to stop and ask the
 // user. See docs/research/agent-reliability.md (fix 4): Agent-S's reflection on cycles,
 // browser-use's loop detection and its delivery-only turn near the budget.
+import type { AgentSettings } from "../protocol.ts";
 import type { AnyTool } from "./index.ts";
 
 export interface RunLimits {
@@ -22,6 +23,15 @@ export const SENSITIVITY: Record<"relaxed" | "normal" | "strict", Pick<RunLimits
 	normal: { nudgeAt: 3, stopAt: 5 },
 	strict: { nudgeAt: 2, stopAt: 3 },
 };
+
+/** The limits Settings › Agent asks for (absent fields: the defaults). */
+export function limitsFrom(agent: AgentSettings | undefined): RunLimits {
+	const steps = agent?.maxSteps;
+	const maxSteps = typeof steps === "number" && Number.isFinite(steps) && steps >= 0 ? Math.round(steps) : DEFAULT_LIMITS.maxSteps;
+	const guard = agent?.loopGuard ?? "normal";
+	const repeats = guard === "off" ? { nudgeAt: 0, stopAt: 0 } : (SENSITIVITY[guard] ?? SENSITIVITY.normal);
+	return { maxSteps, ...repeats };
+}
 
 export const BUDGET_NOTE = (steps: number) =>
 	`Not run: this reply has used its budget of ${steps} tool calls. Don't call more tools. Reply to the user now: what you did, what is left, and ask whether to go on.`;
