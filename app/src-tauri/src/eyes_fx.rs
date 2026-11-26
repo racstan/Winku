@@ -41,8 +41,8 @@ pub fn effects_for(settings: &Settings) -> (bool, bool) {
     let eyes = &settings.eyes;
     let lively = eyes.lively();
     (
-        lively && eyes.follow_pointer,
-        lively && eyes.look_at_typing && cfg!(windows),
+        lively && eyes.motion.pointer.on,
+        lively && eyes.motion.caret.on && cfg!(windows),
     )
 }
 
@@ -205,9 +205,9 @@ mod tests {
     fn effects_follow_the_settings() {
         let mut s = Settings::default();
         assert_eq!(effects_for(&s), (true, cfg!(windows)));
-        s.eyes.follow_pointer = false;
+        s.eyes.motion.pointer.on = false;
         assert!(!effects_for(&s).0);
-        s.eyes.follow_pointer = true;
+        s.eyes.motion.pointer.on = true;
         s.eyes.effects = "saver".into();
         assert_eq!(effects_for(&s), (false, false));
         s.eyes.effects = "lively".into();

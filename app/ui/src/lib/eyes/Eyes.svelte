@@ -7,6 +7,7 @@
 	import { untrack } from "svelte";
 	import { cubicOut } from "svelte/easing";
 	import { Tween } from "svelte/motion";
+	import type { Motion } from "../settings.ts";
 	import { lookFor, type EyeState } from "./look.ts";
 
 	interface Props {
@@ -25,14 +26,25 @@
 		reduceMotion?: boolean;
 		/** Extra gaze in eye-size units (pointer or caret, Lively); used while the face is at rest. */
 		gaze?: [number, number];
+		/** Settings > Eyes > Motion: scales the blink, glance, micro-face and gaze-ease gestures. */
+		motion?: Motion;
+		/** Size multiplier of the micro-emotion face showing now (curious tilt, squint). */
+		microScale?: number;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0] }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1 }: Props = $props();
 
 	const uid = $props.id();
 	const look = $derived(lookFor(expression, tint));
 	// Pointer and caret gaze only add to the resting face, not to a state with its own pose.
 	const aim = $derived(expression === "idle" || expression === "squint" ? gaze : ([0, 0] as const));
+	// Motion tuning; undefined (the gallery) means today's behaviour.
+	const blinkMs = $derived(300 / (motion?.blink.speed ?? 1));
+	const glanceK = $derived(motion?.glance.intensity ?? 1);
+	const microK = $derived(motion?.micro.intensity ?? 1);
+	const easeMs = $derived(260 / (motion?.pointer.speed ?? 1));
+	// A micro-emotion face scales its tilt and gaze; moods and states keep theirs.
+	const faceK = $derived((expression === "curious" || expression === "squint") && microScale !== 1 ? microScale : 1);
 	const shapeOf = (side: number) => look.shapes?.[side] ?? look.shape;
 	const box = $derived((eyeSize * 108) / 68);
 	const width = $derived(spacing + box);
@@ -188,19 +200,20 @@
 	}
 
 	export function blink() {
-		play(blinkers, [{ transform: "scaleY(1)" }, { transform: "scaleY(0.08)", offset: 0.45 }, { transform: "scaleY(1)" }], 300);
+		play(blinkers, [{ transform: "scaleY(1)" }, { transform: "scaleY(0.08)", offset: 0.45 }, { transform: "scaleY(1)" }], blinkMs);
 	}
 
 	/** Two quick blinks: an idle micro-emotion. */
 	export function doubleBlink() {
+		const shut = `scaleY(${Math.max(0, 1 - 0.92 * microK)})`;
 		play(
 			blinkers,
 			[
 				{ transform: "scaleY(1)" },
-				{ transform: "scaleY(0.08)", offset: 0.18 },
+				{ transform: shut, offset: 0.18 },
 				{ transform: "scaleY(1)", offset: 0.36 },
 				{ transform: "scaleY(1)", offset: 0.5 },
-				{ transform: "scaleY(0.08)", offset: 0.68 },
+				{ transform: shut, offset: 0.68 },
 				{ transform: "scaleY(1)" },
 			],
 			560,
@@ -275,8 +288,8 @@
 	}
 
 	export function glance() {
-		const dx = (Math.random() < 0.5 ? -1 : 1) * eyeSize * 0.16;
-		const dy = eyeSize * (Math.random() * 0.1 - 0.05);
+		const dx = (Math.random() < 0.5 ? -1 : 1) * eyeSize * 0.16 * glanceK;
+		const dy = eyeSize * (Math.random() * 0.1 - 0.05) * glanceK;
 		play(
 			[glancer],
 			[
@@ -299,13 +312,14 @@
 	style:height="{box}px"
 	style:--c={look.colour}
 	style:--slow="{SLOW_MS}ms"
+	style:--ease="{easeMs}ms"
 	role="img"
 	aria-label={label}
 >
 	<div
 		class="pair"
 		bind:this={pair}
-		style:transform="rotate({look.tilt}deg) translate({(look.gaze[0] + aim[0]) * eyeSize}px, {(look.gaze[1] + aim[1]) * eyeSize}px)"
+		style:transform="rotate({look.tilt * faceK}deg) translate({(look.gaze[0] * faceK + aim[0]) * eyeSize}px, {(look.gaze[1] * faceK + aim[1]) * eyeSize}px)"
 	>
 		<div class="glancer" bind:this={glancer}>
 			{#each [0, 1] as side}
@@ -407,7 +421,7 @@
 		transform-origin: 50% 55%;
 	}
 	.pair {
-		transition: transform 260ms ease;
+		transition: transform var(--ease, 260ms) ease;
 	}
 	.eye {
 		position: absolute;
