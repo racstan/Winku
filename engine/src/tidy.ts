@@ -18,6 +18,8 @@ import { textOf, toolSummary } from "./thread.ts";
 export const CONVERSATION_BUDGET = 24_000;
 /** A quiet spell this long after a reply starts a tidy. */
 export const IDLE_DELAY_MS = 10 * 60_000;
+/** With learning on, a reply that settles after this many user messages since the last pass starts a tidy. */
+export const TURNS_PER_TIDY = 6;
 /** Less new user text than this isn't worth a model call ("thanks", "hi"). */
 export const MIN_USER_CHARS = 40;
 /** The recent notes shown to the model, so it doesn't add them again. */
@@ -70,7 +72,7 @@ export function conversationText(
 	entries: SessionEntry[],
 	through: string | undefined,
 	budget = CONVERSATION_BUDGET,
-): { text: string; lastId: string | undefined; userChars: number } {
+): { text: string; lastId: string | undefined; userChars: number; userMessages: number } {
 	let start = 0;
 	if (through) {
 		const at = entries.findIndex((e) => e.id === through);
@@ -78,6 +80,7 @@ export function conversationText(
 	}
 	const lines: string[] = [];
 	let userChars = 0;
+	let userMessages = 0;
 	let lastId: string | undefined = through;
 	for (const entry of entries.slice(start)) {
 		lastId = entry.id;
@@ -87,6 +90,7 @@ export function conversationText(
 			const text = stripRecalled(parseNow(textOf(message.content)).text).trim();
 			if (!text) continue;
 			userChars += text.length;
+			userMessages++;
 			lines.push(`User: ${text}`);
 		} else if (message.role === "assistant") {
 			const blocks = (Array.isArray(message.content) ? message.content : []) as { type: string; name?: string; arguments?: unknown }[];
@@ -106,7 +110,7 @@ export function conversationText(
 	}
 	let text = lines.join("\n\n");
 	if (text.length > budget) text = `(earlier part left out)\n…${text.slice(-budget)}`;
-	return { text, lastId, userChars };
+	return { text, lastId, userChars, userMessages };
 }
 
 const SYSTEM = `You keep the long-term memory of Winku, a small desktop assistant, about its user. You read a conversation between them and update that memory. Reply with one JSON object and nothing else: no prose and no code fence.`;
@@ -267,6 +271,11 @@ export class Tidy {
 	/** How much the user has written in a thread since its last pass. */
 	newUserChars(sessionId: string, entries: SessionEntry[]): number {
 		return conversationText(entries, this.readState().threads[sessionId]?.through, Number.POSITIVE_INFINITY).userChars;
+	}
+
+	/** How many user messages a thread has had since its last pass. */
+	newUserMessages(sessionId: string, entries: SessionEntry[]): number {
+		return conversationText(entries, this.readState().threads[sessionId]?.through, Number.POSITIVE_INFINITY).userMessages;
 	}
 
 	/** Forget everything: what was read goes with what was learned. */

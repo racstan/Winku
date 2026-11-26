@@ -25,7 +25,7 @@ import type { ShellRequests } from "./requests.ts";
 import { setExtensionsDataDir } from "./extensions.ts";
 import { capContextWindow, clampThinking, createRuntime, errorOf, modelInfo, providerId, resolveModel, thinkingLevels } from "./runtime.ts";
 import { NOTICE_TYPE, Thread } from "./thread.ts";
-import { IDLE_DELAY_MS, Tidy, type TidyModel, type TidyReason } from "./tidy.ts";
+import { IDLE_DELAY_MS, Tidy, TURNS_PER_TIDY, type TidyModel, type TidyReason } from "./tidy.ts";
 import { cliRunner, findAgentDesktop } from "./tools/desktop/cli.ts";
 import { installImageDrop } from "./tools/images.ts";
 import { activeToolNames, type AnyTool, agentTools } from "./tools/index.ts";
@@ -128,6 +128,7 @@ export class Engine {
 				this.flushTools();
 				void this.flushReload();
 				this.armIdleTidy();
+				this.maybeTurnsTidy();
 			},
 			(ok) => {
 				if (ok) void this.refreezePrompt();
@@ -237,6 +238,14 @@ export class Engine {
 	private disarmIdleTidy(): void {
 		if (this.idleTimer) clearTimeout(this.idleTimer);
 		this.idleTimer = undefined;
+	}
+
+	/** After a reply settles: with learning on, tidy once TURNS_PER_TIDY user messages came in since the thread's last pass. */
+	private maybeTurnsTidy(): void {
+		if (!this.tidyOn || !this.learnOn || !this.tidy || !this.session || this.tidy.running) return;
+		const entries = () => this.thread.entries();
+		if (this.tidy.newUserMessages(this.thread.sessionId, entries()) < TURNS_PER_TIDY) return;
+		void this.runTidy(this.thread.sessionId, entries, "turns");
 	}
 
 	/** After a reply settles: tidy the thread once it has been quiet for a while. */

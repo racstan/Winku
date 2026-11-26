@@ -267,9 +267,9 @@ test("the conversation for tidy drops recalled notes and now lines and keeps sav
 		{ id: "2", type: "message", message: { role: "assistant", content: [{ type: "text", text: "Sure. <mood:happy>" }, { type: "toolCall", id: "c", name: "memory_save", arguments: { kind: "goal", title: "Ship", content: "Ship Friday" } }] } },
 		{ id: "3", type: "message", message: { role: "user", content: "two" } },
 	] as never;
-	expect(conversationText(entries, undefined)).toEqual({ text: "User: one\n\nAssistant: Sure.\n\n[saved to memory as goal: Ship: Ship Friday]\n\nUser: two", lastId: "3", userChars: 6 });
-	expect(conversationText(entries, "2")).toEqual({ text: "User: two", lastId: "3", userChars: 3 });
-	expect(conversationText(entries, "3")).toEqual({ text: "", lastId: "3", userChars: 0 });
+	expect(conversationText(entries, undefined)).toEqual({ text: "User: one\n\nAssistant: Sure.\n\n[saved to memory as goal: Ship: Ship Friday]\n\nUser: two", lastId: "3", userChars: 6, userMessages: 2 });
+	expect(conversationText(entries, "2")).toEqual({ text: "User: two", lastId: "3", userChars: 3, userMessages: 1 });
+	expect(conversationText(entries, "3")).toEqual({ text: "", lastId: "3", userChars: 0, userMessages: 0 });
 	expect(conversationText(entries, undefined, 10).text).toBe("(earlier part left out)\n…\nUser: two");
 });
 
@@ -407,6 +407,32 @@ test("tidy runs after a quiet spell, reads each part of a thread once, and skips
 	// Too little new text: no model call (the script has nothing left for one), nothing changes.
 	expect(await engine.waitFor((r) => r.type === "memory_tidy" && r.state !== "running", from)).toMatchObject({ state: "done", changed: false });
 	await engine.shutdown();
+}, T);
+
+test("with learning on, a tidy runs once 6 user messages arrive since the last pass; off, it doesn't", async () => {
+	const plan = { profile: [{ op: "add", text: "Likes short answers" }], goals: [], lessons: [], notes: [], recap: null };
+	const say = "Here is a message that is long enough to count for the tidy floor.";
+	const ok = { text: "ok" };
+	const on = start();
+	await on.configure({ memoryTidy: true, faux: { replies: [ok, ok, ok, ok, ok, ok, { text: JSON.stringify(plan) }, ok] } });
+	let from = on.records.length;
+	for (let i = 0; i < 5; i++) await on.prompt(`${say} ${i}`);
+	expect(on.records.slice(from).some((r) => r.type === "memory_tidy")).toBe(false);
+	await on.prompt(`${say} 5`);
+	expect(await on.waitFor((r) => r.type === "memory_tidy" && r.state !== "running", from)).toMatchObject({ state: "done", changed: true });
+	expect(read(join(on.dataDir, "memory", "PROFILE.md"))).toBe("# Profile\n\n- Likes short answers\n");
+	// The count starts over after the pass.
+	from = on.records.length;
+	await on.prompt(`${say} 6`);
+	expect(on.records.slice(from).some((r) => r.type === "memory_tidy")).toBe(false);
+	await on.shutdown();
+
+	const off = start();
+	await off.configure({ memoryTidy: true, memoryLearn: false, faux: { replies: [ok, ok, ok, ok, ok, ok, ok] } });
+	from = off.records.length;
+	for (let i = 0; i < 7; i++) await off.prompt(`${say} ${i}`);
+	expect(off.records.slice(from).some((r) => r.type === "memory_tidy")).toBe(false);
+	await off.shutdown();
 }, T);
 
 test("a tidy that fails reports it and leaves memory alone", async () => {
