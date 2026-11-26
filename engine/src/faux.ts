@@ -37,6 +37,8 @@ export interface FauxStep {
 	echoTools?: boolean;
 	/** Reply with "images:<n> removed:<m>": image blocks and "[screenshot removed]" notes across the whole request. */
 	echoImages?: boolean;
+	/** Reply with every tool result in the request as "<tool>[ (error)]: <text>", separated by lines of "---" (scenario tests). */
+	echoToolResults?: boolean;
 }
 
 /** Test-only extension of the configure command. Not part of protocol.ts. */
@@ -98,6 +100,14 @@ export function createFauxProvider(modelIds: string[], options: FauxOptions = {}
 					}
 				}
 				return fauxAssistantMessage(`images:${images} removed:${removed}`);
+			}
+			if (step.echoToolResults) {
+				const results = context.messages.flatMap((m) =>
+					m.role === "toolResult"
+						? [`${m.toolName}${m.isError ? " (error)" : ""}: ${m.content.map((c) => (c.type === "text" ? c.text : `[${c.type}]`)).join("\n")}`]
+						: [],
+				);
+				return fauxAssistantMessage(results.join("\n---\n"));
 			}
 			if (step.echoUser) {
 				const { text, images } = userText(lastUser);
