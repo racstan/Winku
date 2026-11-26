@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { BUBBLE_RADIUS, barWidth, bubbleLinger, CHIP_H, dimsFor, GAP, SIZES, STRIP, shapesFor, stageSize, wideReasons } from "../src/main/stage.ts";
+import { AUTO_FOLD_MS, BUBBLE_RADIUS, barWidth, bubbleLinger, CHIP_H, collapseAfter, dimsFor, GAP, mayCollapse, SIZES, STRIP, shapesFor, stageSize, wideReasons } from "../src/main/stage.ts";
 
 const small = SIZES.small;
 const rightBelow = { alignRight: true, above: false };
@@ -89,4 +89,25 @@ test("a visual's wide bubble opens under the resting pill, growing from the eyes
 	expect(pill).toEqual({ x: 640 - 92, y: STRIP, w: 92, h: 56, r: 28 });
 	expect(bubble).toEqual({ x: 0, y: STRIP + 56 + GAP, w: 640, h: 200, r: BUBBLE_RADIUS });
 	expect(bubbleLinger("Your build finished.", { visual: true })).toBeNull();
+});
+
+test("auto-collapse waits the set minutes, 3 by default, and never when off", () => {
+	expect(collapseAfter(undefined)).toBe(180_000);
+	expect(collapseAfter({ autoCollapse: true, collapseMinutes: 3 })).toBe(180_000);
+	expect(collapseAfter({ autoCollapse: true, collapseMinutes: 1 })).toBe(60_000);
+	expect(collapseAfter({ autoCollapse: true, collapseMinutes: 30 })).toBe(1_800_000);
+	expect(collapseAfter({ autoCollapse: false, collapseMinutes: 5 })).toBeNull();
+	// Out of range or missing reads as the default.
+	for (const m of [0, 31, 2.5, Number.NaN]) expect(collapseAfter({ autoCollapse: true, collapseMinutes: m })).toBe(180_000);
+	expect(collapseAfter({})).toBe(180_000);
+});
+
+test("auto-collapse never folds mid-reply, while talking or speaking, or with unsent text", () => {
+	const quiet = { busy: false, speaking: false, listening: false, needsConnect: false, bubbleHeld: false, draft: false };
+	expect(mayCollapse(quiet)).toBe(true);
+	for (const hold of Object.keys(quiet) as (keyof typeof quiet)[]) expect(mayCollapse({ ...quiet, [hold]: true })).toBe(false);
+});
+
+test("the auto-collapse fold is slower than closing the bar by hand", () => {
+	expect(AUTO_FOLD_MS).toBeGreaterThan(240);
 });

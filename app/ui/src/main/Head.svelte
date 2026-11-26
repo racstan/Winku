@@ -145,6 +145,11 @@
 		});
 	});
 
+	// Auto-collapse: as the bar eases shut on its own, the eyes settle with a slow half blink and a dip.
+	$effect(() => {
+		if (app.folding) untrack(() => eyes?.perk(0, true));
+	});
+
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
@@ -165,6 +170,7 @@
 	class:tall={height > d.pillH}
 	class:travelling={app.travelling !== null}
 	class:arrived={app.arrived}
+	class:folding={app.folding && !open}
 	style:--lean-x="{lean.x}px"
 	style:--lean-y="{lean.y}px"
 	style:width="{open ? width : d.pillW}px"
@@ -228,7 +234,7 @@
 	</button>
 
 	{#if open}
-		<div class="body" in:fade={{ duration: ms(180), delay: ms(60), easing: cubicOut }} out:fade={{ duration: ms(110) }}>
+		<div class="body" in:fade={{ duration: ms(180), delay: ms(60), easing: cubicOut }} out:fade={{ duration: ms(app.folding ? 240 : 110) }}>
 			<div class="field" bind:clientHeight={app.inputH}>
 				<textarea
 					bind:this={input}
@@ -268,6 +274,12 @@
 			width 190ms cubic-bezier(0.4, 0, 0.6, 1),
 			height 120ms cubic-bezier(0.22, 1, 0.36, 1);
 		contain: layout paint;
+	}
+	/* Auto-collapse folds slower and eases both ways (AUTO_FOLD_MS in stage.ts; App.svelte waits for it). */
+	.head.folding {
+		transition:
+			width 520ms cubic-bezier(0.65, 0, 0.35, 1),
+			height 300ms cubic-bezier(0.65, 0, 0.35, 1);
 	}
 	.head.open {
 		transition:
