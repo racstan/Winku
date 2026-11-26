@@ -28,6 +28,8 @@
 		{ state: "bored", label: "Bored (mood)" },
 		{ state: "wink", label: "Wink (mood)" },
 		{ state: "squint", label: "Squint (idle micro-emotion)" },
+		{ state: "working", label: "Working (agent acting)" },
+		{ state: "worried", label: "Worried (you touched it)" },
 		{ state: "error", label: "Error" },
 		{ state: "cleared", label: "Cleared" },
 		{ state: "sleeping", label: "Sleeping" },
