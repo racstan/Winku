@@ -18,6 +18,7 @@ import {
 	onEngine,
 	onCaret,
 	onPointer,
+	onPointerNear,
 	onSettingsChanged,
 	onTasksChanged,
 	onUi,
@@ -214,6 +215,7 @@ export class MainState {
 			onSettingsChanged((s) => this.#onSettings(s)),
 			onPointer((at) => this.eyes.pointerAt(at)),
 			onCaret((at) => this.eyes.caretAt(at)),
+			onPointerNear(() => this.eyes.touch()),
 			onDownloadProgress((p) => this.#onDownload(p)),
 			onTasksChanged((tasks) => {
 				this.tasks = tasks;

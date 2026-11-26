@@ -65,7 +65,18 @@
 		start = { x: event.screenX, y: event.screenY };
 	}
 
+	// The pointer on the eyes wakes them and keeps them awake (SPEC §4). touch() restarts the sleep
+	// timer, so it is rationed while the pointer moves.
+	let lastTouch = 0;
+	function wakeEyes() {
+		const now = performance.now();
+		if (!app.eyes.sleeping && now - lastTouch < 2000) return;
+		lastTouch = now;
+		app.eyes.touch();
+	}
+
 	function onpointermove(event: PointerEvent) {
+		wakeEyes();
 		if (!start) return;
 		if (Math.hypot(event.screenX - start.x, event.screenY - start.y) > 3) {
 			start = null;
@@ -202,6 +213,7 @@
 		aria-label={open ? "Close Winku" : "Open Winku"}
 		{onpointerdown}
 		onmousedown={(event) => event.preventDefault()}
+		onpointerenter={wakeEyes}
 		{onpointermove}
 		{onpointerup}
 		{oncontextmenu}
