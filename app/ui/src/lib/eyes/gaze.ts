@@ -2,10 +2,10 @@
 // Pure maths: positions in logical px, the gaze in eye-size units like `Look.gaze`.
 
 /** The most the gaze may travel, [x, y], in eye-size units: a little beyond the idle glance. */
-export const GAZE_MAX: readonly [number, number] = [0.2, 0.12];
+export const GAZE_MAX: readonly [number, number] = [0.28, 0.17];
 
 /** Distance in px at which the gaze reaches about 76% of its range; further saturates smoothly. */
-export const GAZE_REACH = 180;
+export const GAZE_REACH = 220;
 
 export interface Point {
 	x: number;

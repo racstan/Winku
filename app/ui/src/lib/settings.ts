@@ -68,10 +68,10 @@ export interface Settings {
 		wakeDistance: number;
 		/** Frame-rate cap of the dot field: 15, 24 or 30. */
 		fps: 15 | 24 | 30;
-		/** Fold the open bar to the pill after `collapseMinutes` with nothing happening (SPEC §3). */
+		/** Fold the open bar to the pill after `collapseSeconds` with nothing happening (SPEC §3). */
 		autoCollapse: boolean;
-		/** 1–30. */
-		collapseMinutes: number;
+		/** 5–1800. */
+		collapseSeconds: number;
 	};
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";
