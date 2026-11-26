@@ -66,6 +66,8 @@ export interface Settings {
 		wakeOnHover: boolean;
 		/** Logical px, 0–200: how near counts. */
 		wakeDistance: number;
+		/** Frame-rate cap of the dot field: 15, 24 or 30. */
+		fps: 15 | 24 | 30;
 		/** Fold the open bar to the pill after `collapseMinutes` with nothing happening (SPEC §3). */
 		autoCollapse: boolean;
 		/** 1–30. */

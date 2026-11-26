@@ -111,6 +111,9 @@ pub struct Point {
 pub const DEFAULT_COLLAPSE_MINUTES: u8 = 3;
 /// How near the pointer wakes sleeping eyes, in logical px.
 pub const DEFAULT_WAKE_DISTANCE: f64 = 48.0;
+/// Frame-rate cap choices for the dot field, and the default.
+pub const FPS_CHOICES: [u8; 3] = [15, 24, 30];
+pub const DEFAULT_FPS: u8 = 30;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -129,6 +132,8 @@ pub struct Eyes {
     pub wake_on_hover: bool,
     /// Logical px, 0-200; anything else reads as the default, 48.
     pub wake_distance: f64,
+    /// Frame-rate cap of the dot field: 15, 24 or 30; anything else reads as 30.
+    pub fps: u8,
     /// Fold the open bar back to the pill after `collapse_minutes` with nothing happening.
     pub auto_collapse: bool,
     /// 1-30; anything else reads as the default, 3.
@@ -217,6 +222,9 @@ impl Eyes {
         } else {
             DEFAULT_WAKE_DISTANCE
         };
+        if !FPS_CHOICES.contains(&self.fps) {
+            self.fps = DEFAULT_FPS;
+        }
         for t in self.motion.tunes_mut() {
             t.normalize();
         }
@@ -244,6 +252,7 @@ impl Default for Eyes {
             motion: Motion::default(),
             wake_on_hover: true,
             wake_distance: DEFAULT_WAKE_DISTANCE,
+            fps: DEFAULT_FPS,
             auto_collapse: true,
             collapse_minutes: DEFAULT_COLLAPSE_MINUTES,
             extra: Extra::new(),
@@ -778,7 +787,7 @@ mod tests {
                 "effects": "lively", "motion": Value::Object(
                     motion.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
                 ),
-                "wakeOnHover": true, "wakeDistance": 48.0,
+                "wakeOnHover": true, "wakeDistance": 48.0, "fps": 30,
                 "autoCollapse": true, "collapseMinutes": 3
             })
         );
@@ -891,6 +900,17 @@ mod tests {
         };
         t.normalize();
         assert_eq!((t.intensity, t.speed), (1.0, 1.0));
+    }
+
+    #[test]
+    fn fps_is_15_24_or_30() {
+        for (given, want) in [(15, 15), (24, 24), (30, 30), (60, 30), (0, 30), (16, 30)] {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "fps": given } })).unwrap();
+            s.normalize();
+            assert_eq!(s.eyes.fps, want);
+        }
+        assert_eq!(Settings::default().eyes.fps, 30);
     }
 
     #[test]
