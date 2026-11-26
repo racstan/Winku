@@ -7,8 +7,10 @@ name: CI
 on:
   workflow_dispatch:
   # Every pushed branch gets a run for its head commit; a GitHub PR is merged only once that run
-  # is green (scripts/merge-when-green.ps1).
+  # is green (scripts/merge-when-green.ps1). main is skipped: what lands there was already green
+  # on its PR branch, so a second run would only repeat it (run main by hand with workflow_dispatch).
   push:
+    branches-ignore: [main]
     paths-ignore: ["**.md", "docs/**", "LICENSE"]
   pull_request:
     paths-ignore: ["**.md", "docs/**", "LICENSE"]
