@@ -9,20 +9,20 @@
 // reduced motion. One-off reactions (noted, yawn, wipe) always play because they mark events.
 import type { Mood } from "../../../../../engine/src/protocol.ts";
 import { defaultMotion, type Motion, type Tune } from "../settings.ts";
-import { gazeToward, type Point } from "./gaze.ts";
+import { BIG_SACCADE, blinkGap, blinkKind, distance, gazeToward, type Point } from "./gaze.ts";
 import { afterReply, type EyeState, HeartsGate, type MoodLook, moodLook } from "./look.ts";
 
 export type Activity = "idle" | "listening" | "thinking" | "working" | "speaking" | "drawing" | "error";
 type Transient = MoodLook | "cleared" | "squint" | "worried";
 
 interface EyeHandle {
-	blink(): void;
+	blink(kind?: "full" | "half"): void;
 	glance(): void;
 	noted(): void;
 	yawn(): void;
 	wipe(): void;
 	/** Two quick blinks, for the idle micro-emotion. */
-	doubleBlink(): void;
+	doubleBlink(natural?: boolean): void;
 	/** Centre of the eyes in window px, to aim the gaze from. */
 	centre(): Point | null;
 }
@@ -61,13 +61,15 @@ const CARET_GLANCE_MS = 2500;
 const POINTER_REST_MS = 4000;
 /** The pointer must rest on the pill this long before the hover look. */
 const HOVER_DELAY_MS = 250;
-/** Idle blink or glance every 5-12 s, a micro-emotion every 45-75 s (÷ the motion's frequency). */
-const IDLE_MIN_MS = 5000;
-const IDLE_SPAN_MS = 7000;
+/** Idle glance every 5-12 s, a micro-emotion every 45-75 s (÷ the motion's frequency). Blinks have
+ * their own uneven gaps (`blinkGap`). */
+const GLANCE_MIN_MS = 5000;
+const GLANCE_SPAN_MS = 7000;
 const MICRO_MIN_MS = 45_000;
 const MICRO_SPAN_MS = 30_000;
-/** Share of idle moves that are blinks when both blink and glance are on. */
-const BLINK_SHARE = 0.75;
+/** After a big saccade the eyes blink this often, a moment later, as people do. */
+const BLINK_AFTER_SACCADE = 0.3;
+const SACCADE_BLINK_DELAY_MS = 60;
 
 export class EyeController {
 	activity: Activity = $state("idle");
@@ -103,7 +105,9 @@ export class EyeController {
 	#handle: EyeHandle | undefined;
 	#transientTimer: ReturnType<typeof setTimeout> | undefined;
 	#sleepTimer: ReturnType<typeof setTimeout> | undefined;
-	#idleTimer: ReturnType<typeof setTimeout> | undefined;
+	#blinkTimer: ReturnType<typeof setTimeout> | undefined;
+	#glanceTimer: ReturnType<typeof setTimeout> | undefined;
+	#afterSaccadeTimer: ReturnType<typeof setTimeout> | undefined;
 	#microTimer: ReturnType<typeof setTimeout> | undefined;
 	#gazeTimer: ReturnType<typeof setTimeout> | undefined;
 	#errorTimer: ReturnType<typeof setTimeout> | undefined;
@@ -272,7 +276,15 @@ export class EyeController {
 		const centre = this.#handle?.centre();
 		if (!centre) return;
 		const [x, y] = gazeToward(at, centre);
-		this.gaze = [x * scale, y * scale];
+		const next: [number, number] = [x * scale, y * scale];
+		// After a big saccade the eyes sometimes blink.
+		if (this.#motion.saccade.on && this.#motion.blink.on && distance(this.gaze, next) >= BIG_SACCADE && Math.random() < BLINK_AFTER_SACCADE) {
+			clearTimeout(this.#afterSaccadeTimer);
+			this.#afterSaccadeTimer = setTimeout(() => {
+				if (this.#idleAllowed && this.state === "idle") this.#playBlink();
+			}, SACCADE_BLINK_DELAY_MS);
+		}
+		this.gaze = next;
 		clearTimeout(this.#gazeTimer);
 		this.#gazeTimer = setTimeout(() => this.#resetGaze(), holdMs);
 	}
@@ -294,29 +306,43 @@ export class EyeController {
 		return !this.sleeping && !this.reduceMotion && (this.lively || this.barVisible);
 	}
 
-	/** Which idle move comes next, if any is switched on. */
-	#nextIdle(): "blink" | "glance" | null {
-		const { blink, glance } = this.#motion;
-		if (blink.on && glance.on) return Math.random() < BLINK_SHARE ? "blink" : "glance";
-		return blink.on ? "blink" : glance.on ? "glance" : null;
+	/** A blink as people blink: single, now and then double or half. */
+	#playBlink() {
+		const kind = blinkKind(Math.random());
+		if (kind === "double") this.#handle?.doubleBlink(true);
+		else this.#handle?.blink(kind);
 	}
 
-	/** Occasional blink or glance while idle. One-off timers, no loops; stops when not allowed. */
+	/** Occasional blinks and glances while idle, each on its own timer. One-off timers, no loops; stop when not allowed. */
 	#scheduleIdle() {
-		clearTimeout(this.#idleTimer);
-		if (!this.#idleAllowed) return;
-		const kind = this.#nextIdle();
-		if (!kind) return;
-		const tune: Tune = this.#motion[kind];
-		this.#idleTimer = setTimeout(
+		this.#scheduleBlink();
+		this.#scheduleGlance();
+	}
+
+	/** The next blink; re-arms only itself, so a blink never restarts the glance timer. */
+	#scheduleBlink() {
+		clearTimeout(this.#blinkTimer);
+		const { blink } = this.#motion;
+		if (!this.#idleAllowed || !blink.on) return;
+		this.#blinkTimer = setTimeout(
 			() => {
-				if (this.#idleAllowed && this.state === "idle") {
-					if (kind === "blink") this.#handle?.blink();
-					else this.#handle?.glance();
-				}
-				this.#scheduleIdle();
+				if (this.#idleAllowed && this.state === "idle") this.#playBlink();
+				this.#scheduleBlink();
 			},
-			(IDLE_MIN_MS + Math.random() * IDLE_SPAN_MS) / tune.frequency,
+			blinkGap(Math.random(), Math.random()) / blink.frequency,
+		);
+	}
+
+	#scheduleGlance() {
+		clearTimeout(this.#glanceTimer);
+		const { glance } = this.#motion;
+		if (!this.#idleAllowed || !glance.on) return;
+		this.#glanceTimer = setTimeout(
+			() => {
+				if (this.#idleAllowed && this.state === "idle") this.#handle?.glance();
+				this.#scheduleGlance();
+			},
+			(GLANCE_MIN_MS + Math.random() * GLANCE_SPAN_MS) / glance.frequency,
 		);
 	}
 
@@ -327,12 +353,12 @@ export class EyeController {
 
 	/** Stops every timer (a controller made for a preview, not the app's own). */
 	dispose() {
-		for (const t of [this.#transientTimer, this.#sleepTimer, this.#idleTimer, this.#microTimer, this.#gazeTimer, this.#errorTimer, this.#microResetTimer, this.#hoverTimer]) clearTimeout(t);
+		for (const t of [this.#transientTimer, this.#sleepTimer, this.#blinkTimer, this.#glanceTimer, this.#afterSaccadeTimer, this.#microTimer, this.#gazeTimer, this.#errorTimer, this.#microResetTimer, this.#hoverTimer]) clearTimeout(t);
 	}
 
 	/** Plays a blink or glance once, now (the Settings preview's buttons). */
 	playBlink() {
-		this.#handle?.blink();
+		this.#handle?.blink("full");
 	}
 
 	playGlance() {
