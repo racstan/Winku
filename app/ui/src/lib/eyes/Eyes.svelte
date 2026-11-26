@@ -30,12 +30,14 @@
 		motion?: Motion;
 		/** Size multiplier of the micro-emotion face showing now (curious tilt, squint). */
 		microScale?: number;
+		/** Show the hover pose with no transition (Battery saver). */
+		hoverStill?: boolean;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1 }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1, hoverStill = false }: Props = $props();
 
 	const uid = $props.id();
-	const look = $derived(lookFor(expression, tint));
+	const look = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
 	// Pointer and caret gaze only add to the resting face, not to a state with its own pose.
 	const aim = $derived(expression === "idle" || expression === "squint" ? gaze : ([0, 0] as const));
 	// Motion tuning; undefined (the gallery) means today's behaviour.
@@ -306,7 +308,7 @@
 <div
 	class="eyes"
 	bind:this={root}
-	class:still={reduceMotion}
+	class:still={reduceMotion || (hoverStill && expression === "hover")}
 	class:slow
 	style:width="{width}px"
 	style:height="{box}px"
@@ -365,7 +367,7 @@
 									{#if look.ring}
 										<rect x="13" y={bodyY - 7} width="82" height={bodyH + 14} rx="25" fill="none" style:stroke={look.colour} stroke-width="2" opacity="0.35" />
 									{/if}
-									<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
+									<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity={look.glow} />
 									<rect x="20" y={bodyY} width="68" height={bodyH} rx="21" fill="url(#{uid}-fill-{side})" />
 									<rect x="26" y={bodyY + 5} width="56" height={bodyH * 0.46} rx="14" fill="url(#{uid}-sheen-{side})" opacity="0.65" />
 									<ellipse cx={C - 12} cy={bodyY + 18} rx="14" ry="10" fill="#fff" opacity="0.82" />
@@ -465,7 +467,8 @@
 		transition:
 			stop-color 320ms ease,
 			fill 320ms ease,
-			stroke 320ms ease;
+			stroke 320ms ease,
+			opacity 320ms ease;
 	}
 	.still stop,
 	.still rect,
