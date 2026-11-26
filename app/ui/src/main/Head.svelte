@@ -213,6 +213,7 @@
 			spacing={d.spacing}
 			animate={app.eyes.animate}
 			reduceMotion={app.eyes.reduceMotion}
+			gaze={app.eyes.gaze}
 		/>
 		{#if (app.updateReady || waiting > 0) && !open}
 			<span class="badges">

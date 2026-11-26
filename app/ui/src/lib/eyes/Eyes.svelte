@@ -23,12 +23,17 @@
 		/** Allow continuous loops (pulse, bounce). */
 		animate?: boolean;
 		reduceMotion?: boolean;
+		/** Extra gaze in eye-size units (pointer or caret, Lively); used while the face is at rest. */
+		gaze?: [number, number];
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0] }: Props = $props();
 
 	const uid = $props.id();
 	const look = $derived(lookFor(expression, tint));
+	// Pointer and caret gaze only add to the resting face, not to a state with its own pose.
+	const aim = $derived(expression === "idle" || expression === "squint" ? gaze : ([0, 0] as const));
+	const shapeOf = (side: number) => look.shapes?.[side] ?? look.shape;
 	const box = $derived((eyeSize * 108) / 68);
 	const width = $derived(spacing + box);
 	const loop = $derived(animate && !reduceMotion ? look.loop : "none");
@@ -159,6 +164,7 @@
 	// ── one-off animations ──
 	let blinkers: HTMLElement[] = $state([]);
 	let glancer: HTMLElement | undefined = $state();
+	let root: HTMLElement | undefined = $state();
 
 	function play(targets: (HTMLElement | undefined)[], keyframes: Keyframe[], duration: number) {
 		if (reduceMotion) return;
@@ -167,6 +173,29 @@
 
 	export function blink() {
 		play(blinkers, [{ transform: "scaleY(1)" }, { transform: "scaleY(0.08)", offset: 0.45 }, { transform: "scaleY(1)" }], 300);
+	}
+
+	/** Two quick blinks: an idle micro-emotion. */
+	export function doubleBlink() {
+		play(
+			blinkers,
+			[
+				{ transform: "scaleY(1)" },
+				{ transform: "scaleY(0.08)", offset: 0.18 },
+				{ transform: "scaleY(1)", offset: 0.36 },
+				{ transform: "scaleY(1)", offset: 0.5 },
+				{ transform: "scaleY(0.08)", offset: 0.68 },
+				{ transform: "scaleY(1)" },
+			],
+			560,
+		);
+	}
+
+	/** Centre of the eyes in window px, to aim the gaze from. */
+	export function centre(): { x: number; y: number } | null {
+		if (!root) return null;
+		const r = root.getBoundingClientRect();
+		return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 	}
 
 	export function noted() {
@@ -247,6 +276,7 @@
 
 <div
 	class="eyes"
+	bind:this={root}
 	class:still={reduceMotion}
 	class:slow
 	style:width="{width}px"
@@ -259,7 +289,7 @@
 	<div
 		class="pair"
 		bind:this={pair}
-		style:transform="rotate({look.tilt}deg) translate({look.gaze[0] * eyeSize}px, {look.gaze[1] * eyeSize}px)"
+		style:transform="rotate({look.tilt}deg) translate({(look.gaze[0] + aim[0]) * eyeSize}px, {(look.gaze[1] + aim[1]) * eyeSize}px)"
 	>
 		<div class="glancer" bind:this={glancer}>
 			{#each [0, 1] as side}
@@ -300,8 +330,7 @@
 								</filter>
 							</defs>
 
-							{@const shape = look.shapes?.[side] ?? look.shape}
-							{#if shape === "rect"}
+							{#if shapeOf(side) === "rect"}
 								<g class="shape" in:morph out:morph={{ out: true }}>
 									{#if look.ring}
 										<rect x="13" y={bodyY - 7} width="82" height={bodyH + 14} rx="25" fill="none" style:stroke={look.colour} stroke-width="2" opacity="0.35" />
@@ -315,13 +344,13 @@
 										<path d="M 90 64 Q 96 76 88 82 Q 84 72 90 64 Z" fill="#7FD4FF" opacity="0.9" />
 									{/if}
 								</g>
-							{:else if shape === "arc"}
+							{:else if shapeOf(side) === "arc"}
 								<g class="shape" in:morph out:morph={{ out: true }}>
 									<path d={filledArc(C, 68, 74, 46, 30)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.95" />
 									<path d={filledArc(C, 68, 74, 46, 30)} fill="url(#{uid}-fill-{side})" />
 									<path d={filledArc(C - 6, 58, 30, 14, 6)} fill="#fff" opacity="0.6" />
 								</g>
-							{:else if shape === "heart"}
+							{:else if shapeOf(side) === "heart"}
 								<g class="shape" in:morph out:morph={{ out: true }}>
 									<path d={heartPath(C, 56, 62)} style:fill={look.colour} filter="url(#{uid}-bloom-{side})" opacity="0.9" />
 									<path d={heartPath(C, 56, 62)} fill="url(#{uid}-fill-{side})" />
