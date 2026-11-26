@@ -415,6 +415,21 @@ test("system prompt stays frozen until clear; re-configure keeps the thread", as
 	await engine.shutdown();
 }, T);
 
+test("the skill files are written to the data folder and listed in the system prompt", async () => {
+	const engine = start();
+	const echo = { echoSystemPrompt: true };
+	await engine.configure({ faux: { replies: [echo] } });
+	const prompt = (await engine.prompt("p1")).end.text;
+	expect(prompt).toContain("<available_skills>");
+	for (const name of ["browser", "forms", "desktop-apps", "files"]) {
+		const file = join(engine.dataDir, "engine", "skills", name, "SKILL.md");
+		expect(prompt).toContain(`<name>${name}</name>`);
+		expect(prompt).toContain(join("skills", name, "SKILL.md"));
+		expect(readFileSync(file, "utf8")).toContain(`name: ${name}`);
+	}
+	await engine.shutdown();
+}, T);
+
 test("a restarted thread keeps the prompt it started with", async () => {
 	const engine = start();
 	const echo = { echoSystemPrompt: true };
