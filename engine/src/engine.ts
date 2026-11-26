@@ -163,6 +163,7 @@ export class Engine {
 			voiceProfiles: this.requireVoice().all(),
 			profile: coreForPrompt("profile", memory.core("profile")),
 			goals: coreForPrompt("goals", memory.core("goals")),
+			lessons: coreForPrompt("lessons", memory.core("lessons")),
 			recap: coreForPrompt("recap", memory.core("recap")),
 			noteTopics: memory.topics(),
 		};
@@ -293,6 +294,7 @@ export class Engine {
 		return {
 			profile: coreBody("profile", memory.core("profile")),
 			goals: coreBody("goals", memory.core("goals")),
+			lessons: coreBody("lessons", memory.core("lessons")),
 			recap: coreBody("recap", memory.core("recap")),
 			notes,
 			indexed: this.recall?.stats() ?? { notes: 0, embedded: 0 },

@@ -36,6 +36,7 @@ interface TidyLog {
 	reason: TidyReason;
 	profile?: { before: string; after: string };
 	goals?: { before: string; after: string };
+	lessons?: { before: string; after: string };
 	notes?: { topic: string; title: string }[];
 	recap?: string;
 }

@@ -1,4 +1,4 @@
-// Memory (SPEC §9): the core files (PROFILE.md, GOALS.md, RECAP.md), the notes in
+// Memory (SPEC §9): the core files (PROFILE.md, GOALS.md, RECAP.md, LESSONS.md), the notes in
 // memory\<topic>.md with their MEMORY.md index, the starter files, save / read / undo /
 // forget-all, and the memory tools. The markdown files are the memory; recall.ts only indexes them.
 import { createHash, randomUUID } from "node:crypto";
@@ -13,13 +13,15 @@ export const INDEX_MAX_LINES = 150;
 const INDEX_FILE = "MEMORY.md";
 
 /** The core files: always in the system prompt (prompt.ts), kept small. */
-export type CoreKind = "profile" | "goals" | "recap";
-export const CORE_FILES: Record<CoreKind, string> = { profile: "PROFILE.md", goals: "GOALS.md", recap: "RECAP.md" };
-const CORE_HEADINGS: Record<CoreKind, string> = { profile: "# Profile", goals: "# Goals", recap: "# Recap" };
+export type CoreKind = "profile" | "goals" | "recap" | "lessons";
+/** The core kinds that are lists of one-line entries (everything but the recap). */
+export type LineKind = Exclude<CoreKind, "recap">;
+export const CORE_FILES: Record<CoreKind, string> = { profile: "PROFILE.md", goals: "GOALS.md", recap: "RECAP.md", lessons: "LESSONS.md" };
+const CORE_HEADINGS: Record<CoreKind, string> = { profile: "# Profile", goals: "# Goals", recap: "# Recap", lessons: "# Lessons" };
 /** Characters each core file may take in the prompt (about 4 per token). Tidy keeps them under. */
-export const CORE_BUDGET: Record<CoreKind, number> = { profile: 2400, goals: 1200, recap: 1200 };
+export const CORE_BUDGET: Record<CoreKind, number> = { profile: 2400, goals: 1200, recap: 1200, lessons: 1200 };
 /** Topic names that would clash with the index or a core file (case-insensitively, as on Windows). */
-const RESERVED_SLUGS = new Set(["memory", "profile", "goals", "recap"]);
+const RESERVED_SLUGS = new Set(["memory", "profile", "goals", "recap", "lessons"]);
 /** Where tidy keeps one recap per past thread, recalled like any other note. */
 export const THREADS_TOPIC = "threads";
 const IMPORTANT = "<!-- important -->";
@@ -223,7 +225,7 @@ export function coreLines(text: string): string[] {
 }
 
 /** A profile or goals file from its lines. */
-export function coreFile(kind: "profile" | "goals", lines: string[]): string {
+export function coreFile(kind: LineKind, lines: string[]): string {
 	const body = lines.map((l) => `- ${oneLine(l, 300)}`).join("\n");
 	return body ? `${CORE_HEADINGS[kind]}\n\n${body}\n` : "";
 }
@@ -332,7 +334,7 @@ type UndoLine =
 			saveId: string;
 			sessionId: string;
 			title: string;
-			kind: "profile" | "goals";
+			kind: LineKind;
 			before: string | null;
 			after: string;
 			added?: string;
@@ -436,9 +438,9 @@ export class MemoryStore {
 		writeFileSync(this.indexPath, kept.length ? `${kept.join("\n")}\n` : "");
 	}
 
-	/** Add, reword or drop a profile line or goal (memory_save with kind profile/goal). */
+	/** Add, reword or drop a profile line, goal or lesson (memory_save with kind profile/goal/lesson). */
 	saveCore(
-		kind: "profile" | "goals",
+		kind: LineKind,
 		input: { title: string; content: string; replaces?: string },
 		sessionId: string,
 	): SaveResult {
@@ -655,22 +657,23 @@ export function memoryTools(
 		label: "Save to memory",
 		description:
 			"Save something worth remembering about the user, so you know it in future conversations. " +
-			"Use it on your own for durable facts and preferences, and always when the user asks you to remember something (\"remember…\", \"note that…\"). " +
+			"Use it on your own for durable facts, decisions, corrections and preferences, and always when the user asks you to remember something (\"remember…\", \"note that…\"). " +
 			"Don't save one-off details, things only relevant to this conversation, or anything already in <winku_memory>.\n" +
 			"kind:\n" +
 			"- profile: a short lasting fact about the user (where they live, their job, family, tools, how they like answers). One line. It is in every conversation.\n" +
 			"- goal: something they are working toward now (\"ship 0.2 by Friday\"). One line. It is in every conversation until it is done.\n" +
+			"- lesson: a rule about how to help this user, learned from a correction or redirection (\"Wants the command first, explanation only if asked\"). One line. It is in every conversation and you follow it. Not a fact about them (that is profile).\n" +
 			"- note (default): a detail too specific for the profile, saved as a dated section in memory/<topic>.md. Notes come back when a later message relates to them.\n" +
-			"To correct or drop a profile line or goal, set replaces to the existing line, with the new text as content (or empty content to drop it, e.g. a finished goal). " +
+			"To correct or drop a profile line, goal or lesson, set replaces to the existing line, with the new text as content (or empty content to drop it, e.g. a finished goal). " +
 			"The user sees a \"Saved to memory\" note and can undo it.",
 		parameters: Type.Object({
-			kind: Type.Optional(Type.Union([Type.Literal("profile"), Type.Literal("goal"), Type.Literal("note")], { description: "Default note" })),
+			kind: Type.Optional(Type.Union([Type.Literal("profile"), Type.Literal("goal"), Type.Literal("lesson"), Type.Literal("note")], { description: "Default note" })),
 			title: Type.String({ description: 'Short title shown to the user, e.g. "Prefers oat milk"' }),
 			content: Type.String({
-				description: "The fact itself, written so it makes sense later without this conversation. For profile and goal one line; empty only to drop the line in replaces.",
+				description: "The fact itself, written so it makes sense later without this conversation. For profile, goal and lesson one line; empty only to drop the line in replaces.",
 			}),
 			topic: Type.Optional(Type.String({ description: 'Notes only: topic file name, a short slug such as "food" or "project-atlas". Group related notes under one topic.' })),
-			replaces: Type.Optional(Type.String({ description: "Profile and goal only: the existing line this corrects or drops, as it appears in <profile> or <goals>." })),
+			replaces: Type.Optional(Type.String({ description: "Profile, goal and lesson only: the existing line this corrects or drops, as it appears in <profile>, <goals> or <lessons>." })),
 			important: Type.Optional(Type.Boolean({ description: "Notes only: worth bringing up more readily than other notes." })),
 		}),
 		async execute(_id, params) {
@@ -682,7 +685,7 @@ export function memoryTools(
 				result = store().save({ title: params.title, topic: params.topic, content: params.content, important: params.important }, sessionId());
 				where = `memory/${result.slug}.md`;
 			} else {
-				const file = kind === "profile" ? "profile" : "goals";
+				const file: LineKind = kind === "profile" ? "profile" : kind === "lesson" ? "lessons" : "goals";
 				result = store().saveCore(file, { title: params.title, content: params.content, replaces: params.replaces }, sessionId());
 				where = `memory/${CORE_FILES[file]}`;
 			}

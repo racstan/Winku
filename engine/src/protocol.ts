@@ -286,12 +286,13 @@ export interface ConfigureCommand {
 }
 
 /** Which core memory file (SPEC §9). */
-export type MemoryCore = "profile" | "goals" | "recap";
+export type MemoryCore = "profile" | "goals" | "recap" | "lessons";
 
 /** Settings > Memory and voice: what memory holds. Profile, goals and recap are without their heading. */
 export interface MemoryOverview {
 	profile: string;
 	goals: string;
+	lessons: string;
 	recap: string;
 	notes: { id: string; topic: string; title: string; date: number; preview: string; important: boolean }[];
 	/** Notes in the search index, and how many have a vector (the rest are found by keyword only). */
