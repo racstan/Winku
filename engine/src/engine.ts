@@ -13,6 +13,7 @@ import {
 	type ResourceLoader,
 	type SessionEntry,
 	SettingsManager,
+	type Skill,
 } from "@earendil-works/pi-coding-agent";
 import { type ActionSetup, Actions, type OneOffAction } from "./action.ts";
 import { FAUX_PROVIDER, type FauxOptions } from "./faux.ts";
@@ -23,6 +24,7 @@ import { type Embed, formatRecalled, RecallIndex, type RecalledNote } from "./re
 import { Replies } from "./reply.ts";
 import type { ShellRequests } from "./requests.ts";
 import { setExtensionsDataDir } from "./extensions.ts";
+import { installSkills } from "./skills.ts";
 import { capContextWindow, clampThinking, createRuntime, errorOf, modelInfo, providerId, resolveModel, thinkingLevels } from "./runtime.ts";
 import { NOTICE_TYPE, Thread } from "./thread.ts";
 import { Consolidator } from "./consolidate.ts";
@@ -74,10 +76,10 @@ function sameExceptLive(a: EngineConfig, b: EngineConfig): boolean {
 	return strip(a) === strip(b);
 }
 
-function isolatedResourceLoader(getSystemPrompt: () => string): ResourceLoader {
+function isolatedResourceLoader(getSystemPrompt: () => string, skills: Skill[] = []): ResourceLoader {
 	return {
 		getExtensions: () => ({ extensions: [], errors: [], runtime: createExtensionRuntime() }),
-		getSkills: () => ({ skills: [], diagnostics: [] }),
+		getSkills: () => ({ skills, diagnostics: [] }),
 		getPrompts: () => ({ prompts: [], diagnostics: [] }),
 		getThemes: () => ({ themes: [], diagnostics: [] }),
 		getAgentsFiles: () => ({ agentsFiles: [] }),
@@ -497,7 +499,7 @@ export class Engine {
 			model: this.model,
 			thinkingLevel: thinking,
 			modelRuntime: this.runtime,
-			resourceLoader: isolatedResourceLoader(() => this.systemPrompt),
+			resourceLoader: isolatedResourceLoader(() => this.systemPrompt, installSkills(join(this.config.dataDir, "engine", "skills"))),
 			settingsManager: SettingsManager.inMemory({
 				compaction: {
 					enabled: true,
