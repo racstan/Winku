@@ -125,11 +125,16 @@ pub const DEFAULT_CUSTOM_COLOUR: &str = "#5EF6F0";
 /// Pet add-ons (SPEC §4): eyelash styles and hair; anything else reads as the first, "none".
 pub const LASHES: [&str; 3] = ["none", "feminine", "masculine"];
 pub const HAIRS: [&str; 4] = ["none", "tuft", "bangs", "bun"];
+/// When the pill hides for a fullscreen app (SPEC §4): only one on its own monitor (default),
+/// one on any monitor, or never. Anything else reads as the first.
+pub const HIDE_ON_FULLSCREEN: [&str; 3] = ["screen", "any", "never"];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Eyes {
     pub hidden: bool,
+    /// One of `HIDE_ON_FULLSCREEN`: which fullscreen apps hide the pill.
+    pub hide_on_fullscreen: String,
     /// "small" | "medium" | "large"; anything else reads as small.
     pub size: String,
     /// Pill positions (physical px, top-left) keyed by monitor-layout signature.
@@ -270,6 +275,9 @@ impl Eyes {
         if !HAIRS.contains(&self.hair.as_str()) {
             self.hair = HAIRS[0].into();
         }
+        if !HIDE_ON_FULLSCREEN.contains(&self.hide_on_fullscreen.as_str()) {
+            self.hide_on_fullscreen = HIDE_ON_FULLSCREEN[0].into();
+        }
         if is_hex_colour(&self.custom_colour) {
             self.custom_colour = self.custom_colour.to_uppercase();
         } else {
@@ -306,6 +314,7 @@ impl Default for Eyes {
     fn default() -> Self {
         Self {
             hidden: false,
+            hide_on_fullscreen: HIDE_ON_FULLSCREEN[0].into(),
             size: "small".into(),
             positions: BTreeMap::new(),
             effects: "lively".into(),
@@ -847,7 +856,7 @@ mod tests {
         assert_eq!(
             value["eyes"],
             json!({
-                "hidden": false, "size": "small", "positions": {},
+                "hidden": false, "hideOnFullscreen": "screen", "size": "small", "positions": {},
                 "effects": "lively", "motion": Value::Object(
                     motion.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
                 ),
@@ -1052,6 +1061,23 @@ mod tests {
     }
 
     #[test]
+    fn fullscreen_hiding_defaults_to_the_pills_own_screen() {
+        assert_eq!(Settings::default().eyes.hide_on_fullscreen, "screen");
+        let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
+        assert_eq!(old.eyes.hide_on_fullscreen, "screen");
+        for v in HIDE_ON_FULLSCREEN {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "hideOnFullscreen": v } })).unwrap();
+            s.normalize();
+            assert_eq!(s.eyes.hide_on_fullscreen, v);
+        }
+        let mut s: Settings =
+            serde_json::from_value(json!({ "eyes": { "hideOnFullscreen": "sometimes" } })).unwrap();
+        s.normalize();
+        assert_eq!(s.eyes.hide_on_fullscreen, "screen");
+    }
+
+    #[test]
     fn lashes_and_hair_are_off_by_default_and_bad_values_read_as_none() {
         let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
         assert_eq!(old.eyes.lashes, "none");
@@ -1059,7 +1085,8 @@ mod tests {
         assert_eq!(Settings::default().eyes.lashes, "none");
         assert_eq!(Settings::default().eyes.hair, "none");
         for l in LASHES {
-            let mut s: Settings = serde_json::from_value(json!({ "eyes": { "lashes": l } })).unwrap();
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "lashes": l } })).unwrap();
             s.normalize();
             assert_eq!(s.eyes.lashes, l);
         }
@@ -1069,7 +1096,8 @@ mod tests {
             assert_eq!(s.eyes.hair, h);
         }
         let mut s: Settings =
-            serde_json::from_value(json!({ "eyes": { "lashes": "glam", "hair": "mullet" } })).unwrap();
+            serde_json::from_value(json!({ "eyes": { "lashes": "glam", "hair": "mullet" } }))
+                .unwrap();
         s.normalize();
         assert_eq!(s.eyes.lashes, "none");
         assert_eq!(s.eyes.hair, "none");
