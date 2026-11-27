@@ -31,6 +31,7 @@ import { IDLE_DELAY_MS, Tidy, TURNS_PER_TIDY, type TidyModel, type TidyReason } 
 import { cliRunner, findAgentDesktop } from "./tools/desktop/cli.ts";
 import { Interference } from "./tools/desktop/index.ts";
 import { installImageDrop } from "./tools/images.ts";
+import { defaultWebDeps, runSearch, type SearchResult, type SearchSetup } from "./tools/web.ts";
 import { activeToolNames, type AnyTool, agentTools } from "./tools/index.ts";
 import { type PermissionPolicy, policyFrom } from "./tools/permission.ts";
 import { hasRipgrep, localShells } from "./tools/shell.ts";
@@ -40,7 +41,7 @@ import { VoiceProfiles, voiceTools } from "./voice.ts";
 export type EngineConfig = ConfigureCommand & { faux?: FauxOptions };
 
 /** configure fields that update in place, without reopening the session (so a running reply carries on). */
-const LIVE_FIELDS = ["id", "type", "askBeforeRunning", "alwaysAllow", "searchApiKey", "memoryRecall", "memoryTidy", "memoryLearn"] as const;
+const LIVE_FIELDS = ["id", "type", "askBeforeRunning", "alwaysAllow", "searchApiKey", "search", "memoryRecall", "memoryTidy", "memoryLearn"] as const;
 
 /** The memory tools, active in every thread. */
 const MEMORY_TOOLS = ["memory_save", "memory_read", "memory_search", "voice_propose"];
@@ -120,6 +121,7 @@ export class Engine {
 	/** Ask before running + Always allow; read by the permission gate on every call. */
 	private policy: PermissionPolicy = policyFrom(false, []);
 	private searchApiKey: string | undefined;
+	private searchChoice: ConfigureCommand["search"];
 	private agentToolList: AnyTool[] = [];
 	/** The tool set changed (search key) while a reply ran; applied once it settles. */
 	private toolsPending = false;
@@ -199,6 +201,7 @@ export class Engine {
 	private applyLive(config: EngineConfig): void {
 		this.policy = policyFrom(!!config.askBeforeRunning, config.alwaysAllow ?? []);
 		this.searchApiKey = config.searchApiKey || undefined;
+		this.searchChoice = config.search;
 		if (config.memoryTidy === false) this.disarmIdleTidy();
 	}
 
@@ -525,10 +528,22 @@ export class Engine {
 		const session = this.session;
 		if (!this.toolsPending || !session || session.isStreaming || session.isCompacting) return;
 		this.toolsPending = false;
-		const wanted = [...activeToolNames(this.agentToolList, !!this.searchApiKey), ...MEMORY_TOOLS];
+		const wanted = [...activeToolNames(this.agentToolList, this.searchSetup()), ...MEMORY_TOOLS];
 		const current = session.getActiveToolNames();
 		if (current.length === wanted.length && wanted.every((name) => current.includes(name))) return;
 		session.setActiveToolsByName(wanted);
+	}
+
+	/** The saved search choice; no `search` in configure reads as SearXNG at its default address. */
+	private searchSetup(): SearchSetup {
+		const choice = this.searchChoice ?? { provider: "searxng" as const };
+		return { provider: choice.provider, ...(choice.searxngUrl ? { searxngUrl: choice.searxngUrl } : {}), ...(this.searchApiKey ? { key: this.searchApiKey } : {}) };
+	}
+
+	/** Settings > Tools > Web search > Test search: the first three results of the saved choice. */
+	async searchTest(query: string): Promise<{ results: SearchResult[] }> {
+		const results = await runSearch(query, this.searchSetup(), defaultWebDeps);
+		return { results: results.slice(0, 3) };
 	}
 
 	/** Computer use when agent-desktop is bundled beside the engine. Its state lives in engine\agent-desktop. */
@@ -553,7 +568,7 @@ export class Engine {
 			scheduledRun: () => this.replies.activeScheduled,
 			spoken: () => this.replies.activePromptSpoken,
 			supportsImages: () => modelInfo(this.model).supportsImages,
-			searchKey: () => this.searchApiKey,
+			search: () => this.searchSetup(),
 			...this.desktop(),
 		});
 		const memory = memoryTools(

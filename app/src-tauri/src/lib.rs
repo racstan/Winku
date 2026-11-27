@@ -110,6 +110,7 @@ pub fn run() {
             commands::engine_send,
             commands::engine_call,
             commands::engine_respond,
+            commands::search_test,
             commands::settings_get,
             commands::settings_set,
             commands::eyes_awake,

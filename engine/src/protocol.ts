@@ -288,7 +288,9 @@ export interface ConfigureCommand {
 	askBeforeRunning: boolean;
 	/** allowKey values the user chose "Always allow" for. */
 	alwaysAllow: string[];
-	/** Brave Search API key (Credential Manager, account "search-api-key"). Without it there is no web_search tool, only web_fetch. Held in memory only. */
+	/** Web search choice (settings.search). Absent = SearXNG at its default address. */
+	search?: { provider: "searxng" | "brave" | "tavily" | "exa" | "serper" | "off"; searxngUrl?: string };
+	/** The chosen provider's API key (Credential Manager). Without one a keyed provider has no web_search tool. Held in memory only. */
 	searchApiKey?: string;
 	/** How the assistant talks to the user (settings: "Its voice"). Free text, may be empty. */
 	assistantStyle: string;
@@ -465,6 +467,8 @@ export type Command =
 	/** Remove a provider extension by package name. Fails while the configured provider comes from it. */
 	| { type: "extension_remove"; id: string; name: string }
 	/** Result data: ModelInfo[]. For custom providers the engine calls GET {baseUrl}/models. */
+	/** Run the configured web search once. Result data: { results: SearchResult[] } (the first 3). */
+	| { type: "search_test"; id: string; query: string }
 	| { type: "list_models"; id: string; provider: ProviderConfig; apiKey?: string }
 	/** Sends a tiny request (and a tiny image, to detect image support).
 	 *  Result data: { ok: boolean; supportsImages: boolean; error?: string; errorKind?: ErrorKind }. */
