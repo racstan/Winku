@@ -64,7 +64,7 @@
 		margin-top: -5px;
 		border-radius: 50%;
 		border: 0;
-		background: #e7e9ee;
+		background: var(--knob, #e7e9ee);
 		box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
 	}
 	input:focus-visible {
