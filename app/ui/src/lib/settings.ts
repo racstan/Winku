@@ -57,6 +57,8 @@ export interface Settings {
 	leaderKey: string | null;
 	eyes: {
 		hidden: boolean;
+		/** Which fullscreen apps hide the pill: only one on its own monitor (default), any, or never. */
+		hideOnFullscreen: "screen" | "any" | "never";
 		size: EyeSize;
 		positions: Record<string, { x: number; y: number }>;
 		/** Lively: idle blinks while the bar is hidden, pointer and caret gaze. Saver: still when hidden. */
