@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	// Settings: a list of sections on the left, one section's grouped rows on the right (SPEC §3).
 	// The Model section applies with an explicit Save after a connection test; everything else
 	// saves as you change it. The URL hash names the open section (settings.html#speech).
@@ -388,8 +389,9 @@
 		};
 	});
 
+	// Only opening the Model page probes; later saves (settings changes) must not.
 	$effect(() => {
-		if (page === "model" && settings) void refreshLocal();
+		if (page === "model") untrack(() => void refreshLocal());
 	});
 
 	$effect(() => {
