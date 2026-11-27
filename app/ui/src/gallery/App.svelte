@@ -4,6 +4,7 @@
 	// the loops (listening pulse, speaking bounce).
 	import type { ThinkingLevel } from "../../../../engine/src/protocol.ts";
 	import Eyes from "../lib/eyes/Eyes.svelte";
+	import Player from "./Player.svelte";
 	import { type EyeState, lidFor, TINTS } from "../lib/eyes/look.ts";
 	import { EYE_COLOUR_LABELS, FIXED_COLOURS, THEME_IDS, THEMES, themeStyle, type ThemeId } from "../lib/appearance.ts";
 	import "../lib/theme.css";
@@ -48,7 +49,10 @@
 		{ state: "worried", label: "Worried (you touched it)" },
 		{ state: "error", label: "Error" },
 		{ state: "cleared", label: "Cleared" },
-		{ state: "strained", label: "Strained (shaking the mouse)" },
+		{ state: "rattled", label: "Rattled (shake 0.15–0.4)" },
+		{ state: "reeling", label: "Reeling (shake 0.4–0.7)" },
+		{ state: "overloaded", label: "Overloaded (shake over 0.7)" },
+		{ state: "dazed", label: "Dazed (after a big puff)" },
 		{ state: "relieved", label: "Relieved (after the puff)" },
 		{ state: "relievedSweat", label: "Relieved + sweat (after a hard shake)" },
 		{ state: "sleeping", label: "Sleeping" },
@@ -69,6 +73,11 @@
 
 <main>
 	<h1>Winku eyes</h1>
+
+	<section>
+		<h2>Sequence player (the real controller; see docs/EYES.md)</h2>
+		<Player />
+	</section>
 
 	<section>
 		<h2>States</h2>
