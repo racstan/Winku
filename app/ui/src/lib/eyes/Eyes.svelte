@@ -167,6 +167,24 @@
 		].join(" ");
 	}
 
+	// A spiral for the dizzy eyes: `turns` turns out from the centre to radius `r`.
+	function spiralPath(cx: number, cy: number, r: number, turns: number): string {
+		const steps = 48;
+		let d = "";
+		for (let i = 0; i <= steps; i++) {
+			const t = i / steps;
+			const a = t * turns * Math.PI * 2;
+			d += `${i ? "L" : "M"} ${(cx + Math.cos(a) * r * t).toFixed(1)} ${(cy + Math.sin(a) * r * t).toFixed(1)} `;
+		}
+		return d;
+	}
+
+	/** The dizzy spiral turns twice, once: a one-off that eases to a stop (nothing loops). */
+	function reel(node: SVGGElement) {
+		if (reduceMotion) return;
+		node.animate([{ rotate: "0deg" }, { rotate: "-720deg" }], { duration: 1600, easing: "cubic-bezier(0.2, 0.6, 0.3, 1)" });
+	}
+
 	// ── loops ──
 	// Driven from script so that stopping one eases back to rest from wherever it was.
 	let pair: HTMLElement | undefined = $state();
@@ -304,6 +322,13 @@
 			],
 			{ duration: 700, easing: "ease-in-out" },
 		);
+	}
+
+	/** After a big puff: the sweat drop is wiped away with a small shake of the head. */
+	export function mop() {
+		if (reduceMotion) return;
+		drop?.animate([{ translate: "0 0", opacity: 0.9 }, { translate: "-10px -8px", opacity: 0 }], { duration: 500, easing: "ease-in", fill: "forwards" });
+		glancer?.animate([{ rotate: "0deg" }, { rotate: "-5deg", offset: 0.3 }, { rotate: "4deg", offset: 0.65 }, { rotate: "0deg" }], { duration: 560, easing: "ease-in-out" });
 	}
 
 	/** Centre of the eyes in window px, to aim the gaze from. */
@@ -491,6 +516,14 @@
 									<g class="shine" style:transform={shine}>
 										<ellipse cx={C - 13} cy="44" rx="9" ry="6.5" fill="#fff" opacity="0.88" />
 										<circle cx={C + 12} cy="49" r="2.8" fill="#fff" opacity="0.95" />
+									</g>
+								</g>
+							{:else if shapeOf(side) === "spiral"}
+								<g class="shape" in:morph out:morph={{ out: true }}>
+									<g use:reel style:transform-origin="{C}px 54px">
+										<circle cx={C} cy="54" r="31" style:fill={look.colour} opacity="0.16" />
+										<path d={spiralPath(C, 54, 29, 2.6)} fill="none" style:stroke={look.colour} stroke-width="11" stroke-linecap="round" filter="url(#{uid}-bloom-{side})" opacity="0.9" />
+										<path d={spiralPath(C, 54, 29, 2.6)} fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity="0.85" />
 									</g>
 								</g>
 							{:else}
