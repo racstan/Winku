@@ -55,7 +55,7 @@
 	input::-webkit-slider-runnable-track {
 		height: 4px;
 		border-radius: 999px;
-		background: linear-gradient(to right, var(--accent) var(--fill), rgb(255 255 255 / 0.14) var(--fill));
+		background: linear-gradient(to right, var(--accent) var(--fill), rgb(var(--ink) / 0.14) var(--fill));
 	}
 	input::-webkit-slider-thumb {
 		appearance: none;

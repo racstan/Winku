@@ -114,6 +114,13 @@ pub const DEFAULT_WAKE_DISTANCE: f64 = 48.0;
 /// Frame-rate cap choices for the dot field, and the default.
 pub const FPS_CHOICES: [u8; 3] = [15, 24, 30];
 pub const DEFAULT_FPS: u8 = 30;
+/// Face themes (SPEC §4); anything else reads as the first, "midnight".
+pub const THEMES: [&str; 6] = ["midnight", "graphite", "snow", "ocean", "rose", "forest"];
+/// Eye colour choices: the thinking level, a fixed colour, or `custom`; anything else reads as "level".
+pub const EYE_COLOURS: [&str; 9] = [
+    "level", "cyan", "lime", "amber", "pink", "violet", "white", "red", "custom",
+];
+pub const DEFAULT_CUSTOM_COLOUR: &str = "#5EF6F0";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -138,8 +145,19 @@ pub struct Eyes {
     pub auto_collapse: bool,
     /// 1-30; anything else reads as the default, 3.
     pub collapse_minutes: u8,
+    /// One of `THEMES`; anything else reads as "midnight".
+    pub theme: String,
+    /// One of `EYE_COLOURS`; anything else reads as "level".
+    pub eye_colour: String,
+    /// `#RRGGBB`, used when `eye_colour` is "custom"; anything else reads as `#5EF6F0`.
+    pub custom_colour: String,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+/// True for `#` and six hex digits.
+fn is_hex_colour(v: &str) -> bool {
+    v.len() == 7 && v.starts_with('#') && v[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// One eye motion: a switch and multipliers on today's behaviour (1 = unchanged). Which of the
@@ -228,6 +246,17 @@ impl Eyes {
         for t in self.motion.tunes_mut() {
             t.normalize();
         }
+        if !THEMES.contains(&self.theme.as_str()) {
+            self.theme = THEMES[0].into();
+        }
+        if !EYE_COLOURS.contains(&self.eye_colour.as_str()) {
+            self.eye_colour = EYE_COLOURS[0].into();
+        }
+        if is_hex_colour(&self.custom_colour) {
+            self.custom_colour = self.custom_colour.to_uppercase();
+        } else {
+            self.custom_colour = DEFAULT_CUSTOM_COLOUR.into();
+        }
         if self.extra.remove("followPointer") == Some(Value::Bool(false)) {
             self.motion.pointer.on = false;
         }
@@ -255,6 +284,9 @@ impl Default for Eyes {
             fps: DEFAULT_FPS,
             auto_collapse: true,
             collapse_minutes: DEFAULT_COLLAPSE_MINUTES,
+            theme: THEMES[0].into(),
+            eye_colour: EYE_COLOURS[0].into(),
+            custom_colour: DEFAULT_CUSTOM_COLOUR.into(),
             extra: Extra::new(),
         }
     }
@@ -788,7 +820,8 @@ mod tests {
                     motion.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
                 ),
                 "wakeOnHover": true, "wakeDistance": 48.0, "fps": 30,
-                "autoCollapse": true, "collapseMinutes": 3
+                "autoCollapse": true, "collapseMinutes": 3,
+                "theme": "midnight", "eyeColour": "level", "customColour": "#5EF6F0"
             })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
@@ -945,6 +978,53 @@ mod tests {
                 .unwrap();
         on.normalize();
         assert_eq!(on.eyes.motion, Motion::default());
+    }
+
+    #[test]
+    fn theme_and_eye_colour_bad_values_read_as_the_default() {
+        for t in THEMES {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "theme": t } })).unwrap();
+            s.normalize();
+            assert_eq!(s.eyes.theme, t);
+        }
+        for c in EYE_COLOURS {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "eyeColour": c } })).unwrap();
+            s.normalize();
+            assert_eq!(s.eyes.eye_colour, c);
+        }
+        let mut s: Settings = serde_json::from_value(
+            json!({ "eyes": { "theme": "neon", "eyeColour": "teal", "customColour": "red" } }),
+        )
+        .unwrap();
+        s.normalize();
+        assert_eq!(s.eyes.theme, "midnight");
+        assert_eq!(s.eyes.eye_colour, "level");
+        assert_eq!(s.eyes.custom_colour, "#5EF6F0");
+        // Old files have none of the three: today's look.
+        let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
+        assert_eq!(old.eyes.theme, "midnight");
+        assert_eq!(old.eyes.eye_colour, "level");
+    }
+
+    #[test]
+    fn custom_colour_is_checked_and_upper_cased() {
+        for (given, want) in [
+            ("#ff8800", "#FF8800"),
+            ("#FF8800", "#FF8800"),
+            ("#f80", "#5EF6F0"),
+            ("ff8800", "#5EF6F0"),
+            ("#gg8800", "#5EF6F0"),
+            ("#ff88001", "#5EF6F0"),
+            ("", "#5EF6F0"),
+            ("#é12345", "#5EF6F0"),
+        ] {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "customColour": given } })).unwrap();
+            s.normalize();
+            assert_eq!(s.eyes.custom_colour, want, "{given}");
+        }
     }
 
     #[test]
