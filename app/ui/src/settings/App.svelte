@@ -492,12 +492,12 @@
 	}
 
 	const SEARCH_OPTIONS: SelectOption<SearchProvider>[] = [
-		{ value: "searxng", label: "SearXNG (recommended, free)" },
+		{ value: "off", label: "None" },
+		{ value: "searxng", label: "SearXNG (free, self-hosted)" },
 		{ value: "brave", label: "Brave" },
 		{ value: "tavily", label: "Tavily" },
 		{ value: "exa", label: "Exa" },
 		{ value: "serper", label: "Serper" },
-		{ value: "off", label: "Off" },
 	];
 	const KEYED_SEARCH: { id: SearchProvider; name: string; account: SecretAccount; url: string }[] = [
 		{ id: "brave", name: "Brave", account: "search-api-key", url: "https://api-dashboard.search.brave.com/app/keys" },
@@ -1228,7 +1228,7 @@
 				<h3>Web search</h3>
 				<div class="group">
 					<div class="row">
-						<div class="label"><span class="title">Search with</span><span class="desc">SearXNG needs no account or key.</span></div>
+						<div class="label"><span class="title">Search with</span><span class="desc">{settings.search.provider === "off" ? "No search provider chosen. Winku can still read pages you or it link to; pick one to let it search." : "SearXNG needs no account or key."}</span></div>
 						<div class="inline">
 							<Select label="Search provider" options={SEARCH_OPTIONS} value={settings.search.provider} onchange={changeSearchProvider} />
 						</div>

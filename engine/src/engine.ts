@@ -534,9 +534,9 @@ export class Engine {
 		session.setActiveToolsByName(wanted);
 	}
 
-	/** The saved search choice; no `search` in configure reads as SearXNG at its default address. */
+	/** The saved search choice; no `search` in configure reads as none chosen (off). */
 	private searchSetup(): SearchSetup {
-		const choice = this.searchChoice ?? { provider: "searxng" as const };
+		const choice = this.searchChoice ?? { provider: "off" as const };
 		return { provider: choice.provider, ...(choice.searxngUrl ? { searxngUrl: choice.searxngUrl } : {}), ...(this.searchApiKey ? { key: this.searchApiKey } : {}) };
 	}
 

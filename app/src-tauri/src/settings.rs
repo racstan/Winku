@@ -389,7 +389,7 @@ pub const DEFAULT_SEARXNG_URL: &str = "http://localhost:8080";
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Search {
-    /// One of `SEARCH_PROVIDERS`; anything else reads as `searxng`.
+    /// One of `SEARCH_PROVIDERS`; anything else reads as `off` (the default: none chosen).
     pub provider: String,
     /// Address of the SearXNG instance; anything but an http(s) URL reads as the default.
     pub searxng_url: String,
@@ -400,7 +400,7 @@ pub struct Search {
 impl Default for Search {
     fn default() -> Self {
         Self {
-            provider: "searxng".into(),
+            provider: "off".into(),
             searxng_url: DEFAULT_SEARXNG_URL.into(),
             extra: Extra::new(),
         }
@@ -424,7 +424,7 @@ impl Search {
     pub fn normalize(&mut self) {
         self.provider = self.provider.trim().to_lowercase();
         if !SEARCH_PROVIDERS.contains(&self.provider.as_str()) {
-            self.provider = "searxng".into();
+            self.provider = "off".into();
         }
         let url = self.searxng_url.trim();
         self.searxng_url = if is_http_url(url) {
@@ -718,7 +718,7 @@ pub fn load(data_dir: &Path) -> Settings {
     match serde_json::from_str::<Settings>(&text) {
         Ok(mut settings) => {
             settings.normalize();
-            // Before the picker existed a saved Brave key meant Brave; otherwise SearXNG.
+            // Before the picker existed a saved Brave key meant Brave; otherwise none is chosen.
             let has_search = serde_json::from_str::<Value>(&text)
                 .map(|v| v.get("search").is_some())
                 .unwrap_or(true);
@@ -735,7 +735,7 @@ pub fn load(data_dir: &Path) -> Settings {
     }
 }
 
-/// A settings file written before `search` existed: Brave when its key is saved, else SearXNG.
+/// A settings file written before `search` existed: Brave when its key is saved, else none.
 fn upgrade_search(
     settings: &mut Settings,
     has_search: bool,
@@ -745,7 +745,7 @@ fn upgrade_search(
         settings.search.provider = if brave_key_saved() {
             "brave"
         } else {
-            "searxng"
+            "off"
         }
         .into();
     }
@@ -1269,7 +1269,7 @@ mod tests {
     #[test]
     fn search_normalizes() {
         let mut s = Settings::default();
-        assert_eq!(s.search.provider, "searxng");
+        assert_eq!(s.search.provider, "off");
         assert_eq!(s.search.searxng_url, "http://localhost:8080");
         s.search.provider = "Tavily".into();
         s.search.searxng_url = " https://searx.example/ ".into();
@@ -1278,7 +1278,7 @@ mod tests {
         assert_eq!(s.search.searxng_url, "https://searx.example/");
         s.search.provider = "bing".into();
         s.normalize();
-        assert_eq!(s.search.provider, "searxng");
+        assert_eq!(s.search.provider, "off");
         for bad in [
             "",
             "ftp://host",
@@ -1316,12 +1316,12 @@ mod tests {
         assert_eq!(s.search.provider, "brave");
         let mut s = Settings::default();
         upgrade_search(&mut s, false, || false);
-        assert_eq!(s.search.provider, "searxng");
+        assert_eq!(s.search.provider, "off");
         // A file that has `search` is left alone, and the key isn't even looked up.
         let mut s = Settings::default();
-        s.search.provider = "off".into();
+        s.search.provider = "searxng".into();
         upgrade_search(&mut s, true, || panic!("must not read the key"));
-        assert_eq!(s.search.provider, "off");
+        assert_eq!(s.search.provider, "searxng");
     }
 
     #[test]

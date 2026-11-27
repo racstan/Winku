@@ -190,7 +190,7 @@ Owned by the shell (`app/src-tauri/src/settings.rs`); the TypeScript mirror is `
             "autoCollapse": true,                                   // fold the open bar to the pill after collapseMinutes idle
             "collapseMinutes": 3 },                                 // 1-30; out of range reads as 3
   "voice": { "stt": "moonshine-base", "tts": "supertonic", "ttsVoice": 5, "ttsSteps": 8, "ttsSpeed": 1.05, "osVoice": null, "reply": "mirror", "say": "enough", "listeningPaused": false },
-  "search": { "provider": "searxng", "searxngUrl": "http://localhost:8080" },   // sent to the engine as search; unknown provider reads as searxng, a non-http(s) address as the default; a file without it loads as brave when a Brave key is saved
+  "search": { "provider": "off", "searxngUrl": "http://localhost:8080" },   // sent to the engine as search; unknown provider reads as off (the default: none chosen), a non-http(s) address as the default; a file without it loads as brave when a Brave key is saved
   "memory": { "recall": true, "tidy": true, "learn": true },   // sent to the engine as memoryRecall / memoryTidy / memoryLearn
   "updates": "auto",                      // "auto" | "notify" | "off"
   "launchAtLogin": true
