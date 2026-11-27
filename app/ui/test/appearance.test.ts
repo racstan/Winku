@@ -7,6 +7,10 @@ import {
 	EYE_COLOUR_IDS,
 	eyeColourOf,
 	FIXED_COLOURS,
+	HAIR_IDS,
+	hairOf,
+	LASH_IDS,
+	lashesOf,
 	onFace,
 	restingTint,
 	SYSTEM_LIGHT,
@@ -18,6 +22,7 @@ import {
 	themeVars,
 } from "../src/lib/appearance.ts";
 import { defaultSettings } from "../src/lib/defaults.ts";
+import { HAIR_TOP, hairParts, lashParts } from "../src/lib/eyes/addons.ts";
 import { TINTS } from "../src/lib/eyes/look.ts";
 
 describe("resting tint", () => {
@@ -125,6 +130,72 @@ describe("Settings and History follow the OS scheme, not the theme", () => {
 			const src = readFileSync(new URL(page, import.meta.url), "utf8");
 			expect(src).not.toContain("applyAppearance");
 			expect(src).toContain("followSystemScheme");
+		}
+	});
+});
+
+describe("add-ons (lashes and hair)", () => {
+	test("off by default, and an unknown value reads as none", () => {
+		expect(defaultSettings().eyes.lashes).toBe("none");
+		expect(defaultSettings().eyes.hair).toBe("none");
+		expect(lashesOf("glam")).toBe("none");
+		expect(lashesOf(null)).toBe("none");
+		expect(hairOf("mullet")).toBe("none");
+		expect(hairOf(undefined)).toBe("none");
+		for (const id of LASH_IDS) expect(lashesOf(id)).toBe(id);
+		for (const id of HAIR_IDS) expect(hairOf(id)).toBe(id);
+	});
+	test("the ids match the settings the shell accepts", () => {
+		expect([...LASH_IDS]).toEqual(["none", "feminine", "masculine"]);
+		expect([...HAIR_IDS]).toEqual(["none", "tuft", "bangs", "bun"]);
+	});
+	test("lashes draw on open, happy and closed eyes, never on hearts or spirals", () => {
+		for (const shape of ["rect", "arc", "closed"] as const) {
+			expect(lashParts("feminine", shape).fills).toHaveLength(3);
+			expect(lashParts("masculine", shape).strokes).toHaveLength(2);
+		}
+		for (const shape of ["heart", "spiral"] as const) {
+			for (const kind of ["feminine", "masculine"] as const) {
+				const p = lashParts(kind, shape);
+				expect(p.fills.length + p.strokes.length).toBe(0);
+			}
+		}
+		const none = lashParts("none", "rect");
+		expect(none.fills.length + none.strokes.length).toBe(0);
+	});
+	test("lash coordinates are numbers and stay near the eye box", () => {
+		for (const shape of ["rect", "arc", "closed"] as const) {
+			const p = lashParts("feminine", shape);
+			for (const d of p.fills) {
+				expect(d).not.toContain("NaN");
+				for (const n of d.match(/-?\d+(\.\d+)?/g) ?? []) expect(Math.abs(Number(n))).toBeLessThan(130);
+			}
+		}
+	});
+	test("hair draws each style, none draws nothing, and it stays above the eyes and in the pill", () => {
+		const width = 140;
+		// The bangs' top arc: apex of M 12, control, 12.
+		const bang = hairParts("bangs", width).fills[0] ?? "";
+		const ctl = Number(/Q [\d.]+ (-?[\d.]+) /.exec(bang)?.[1]);
+		expect((12 + 2 * ctl + 12) / 4).toBeGreaterThanOrEqual(HAIR_TOP);
+		const empty = hairParts("none", width);
+		expect(empty.fills.length + empty.strokes.length + empty.circles.length).toBe(0);
+		for (const kind of ["tuft", "bangs", "bun"] as const) {
+			const h = hairParts(kind, width);
+			expect(h.fills.length + h.strokes.length + h.circles.length).toBeGreaterThan(0);
+			for (const c of h.circles) {
+				expect(c.cy - c.r).toBeGreaterThanOrEqual(HAIR_TOP);
+				expect(c.cy + c.r).toBeLessThanOrEqual(20);
+			}
+			for (const s of [...h.strokes.map((x) => x.d), ...h.fills]) {
+				expect(s).not.toContain("NaN");
+				const ys = (s.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).filter((_, i) => i % 2 === 1);
+				for (const y of ys) {
+					// A quadratic's control point sits beyond the curve (the apex is halfway to it).
+					expect(y).toBeGreaterThanOrEqual(HAIR_TOP * 2);
+					expect(y).toBeLessThanOrEqual(25);
+				}
+			}
 		}
 	});
 });

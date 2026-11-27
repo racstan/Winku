@@ -3,15 +3,23 @@
 	// the choice at once. The preview is a still pill (nothing animates here).
 	import {
 		customColourOf,
+		hairOf,
+		lashesOf,
 		EYE_COLOUR_IDS,
 		EYE_COLOUR_LABELS,
 		FIXED_COLOURS,
+		HAIR_IDS,
+		HAIR_LABELS,
+		LASH_IDS,
+		LASH_LABELS,
 		restingTint,
 		THEME_IDS,
 		THEMES,
 		themeOf,
 		themeStyle,
 		type EyeColourId,
+		type HairId,
+		type LashId,
 		type ThemeId,
 	} from "../appearance.ts";
 	import type { Settings } from "../settings.ts";
@@ -28,7 +36,7 @@
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
 	<div class="preview" style={themeStyle(themeOf(eyes.theme), true)}>
 		<div class="pill" role="img" aria-label="Preview of the eyes with the chosen theme and colour">
-			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} />
+			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} lashes={lashesOf(eyes.lashes)} hair={hairOf(eyes.hair)} />
 		</div>
 		<div class="sample" aria-hidden="true">
 			<span class="bubble">Hello, this is how replies look.</span>
@@ -74,6 +82,28 @@
 			</label>
 		</div>
 		<p class="note">Listening, working, error and the other state colours stay as they are; this sets the resting colour.</p>
+	</div>
+
+	<div class="block">
+		<span class="title" id="lashes-label">Eyelashes</span>
+		<div class="swatches" role="radiogroup" aria-labelledby="lashes-label">
+			{#each LASH_IDS as id (id)}
+				<button type="button" role="radio" aria-checked={lashesOf(eyes.lashes) === id} class="theme" class:on={lashesOf(eyes.lashes) === id} onclick={() => onchange({ lashes: id satisfies LashId })}>
+					{LASH_LABELS[id]}
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	<div class="block">
+		<span class="title" id="hair-label">Hair</span>
+		<div class="swatches" role="radiogroup" aria-labelledby="hair-label">
+			{#each HAIR_IDS as id (id)}
+				<button type="button" role="radio" aria-checked={hairOf(eyes.hair) === id} class="theme" class:on={hairOf(eyes.hair) === id} onclick={() => onchange({ hair: id satisfies HairId })}>
+					{HAIR_LABELS[id]}
+				</button>
+			{/each}
+		</div>
 	</div>
 </div>
 

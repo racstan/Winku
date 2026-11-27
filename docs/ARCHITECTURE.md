@@ -184,6 +184,8 @@ Owned by the shell (`app/src-tauri/src/settings.rs`); the TypeScript mirror is `
             "theme": "midnight",                                    // midnight | graphite | snow | ocean | rose | forest; unknown reads as midnight
             "eyeColour": "level",                                   // level | cyan | lime | amber | pink | violet | white | red | custom
             "customColour": "#5EF6F0",                              // #RRGGBB, used when eyeColour is custom; bad reads as default
+            "lashes": "none",                                       // none | feminine | masculine; unknown reads as none
+            "hair": "none",                                         // none | tuft | bangs | bun; unknown reads as none
             "autoCollapse": true,                                   // fold the open bar to the pill after collapseMinutes idle
             "collapseMinutes": 3 },                                 // 1-30; out of range reads as 3
   "voice": { "stt": "moonshine-base", "tts": "supertonic", "ttsVoice": 5, "ttsSteps": 8, "ttsSpeed": 1.05, "osVoice": null, "reply": "mirror", "say": "enough", "listeningPaused": false },

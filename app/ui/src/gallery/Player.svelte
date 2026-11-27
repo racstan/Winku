@@ -30,7 +30,7 @@
 	$effect(() => {
 		const motion = defaultMotion();
 		motion.confusion.on = confusion;
-		ctrl.setBarVisible(true);
+		untrack(() => ctrl.setBarVisible(true));
 		ctrl.configure({ effects: saver ? "saver" : "lively", hidden: false, motion });
 	});
 	$effect(() => {

@@ -4,9 +4,10 @@
 	// the loops (listening pulse, speaking bounce).
 	import type { ThinkingLevel } from "../../../../engine/src/protocol.ts";
 	import Eyes from "../lib/eyes/Eyes.svelte";
+	import { faceState } from "../lib/appearance.svelte.ts";
 	import Player from "./Player.svelte";
 	import { type EyeState, lidFor, TINTS } from "../lib/eyes/look.ts";
-	import { EYE_COLOUR_LABELS, FIXED_COLOURS, THEME_IDS, THEMES, themeStyle, type ThemeId } from "../lib/appearance.ts";
+	import { hairOf, lashesOf, EYE_COLOUR_LABELS, HAIR_IDS, HAIR_LABELS, LASH_IDS, LASH_LABELS, type HairId, type LashId, FIXED_COLOURS, THEME_IDS, THEMES, themeStyle, type ThemeId } from "../lib/appearance.ts";
 	import "../lib/theme.css";
 
 	const animate = new URLSearchParams(location.search).has("animate");
@@ -60,12 +61,24 @@
 	];
 	const LEVELS = Object.keys(TINTS) as ThinkingLevel[];
 	const CONTEXT = [0, 20, 50, 80, 100];
+
+	// Add-ons: one pick for every tile below (?lashes=feminine&hair=bun also sets it).
+	const params = new URLSearchParams(location.search);
+	let lashes = $state<LashId>(lashesOf(params.get("lashes")));
+	let hair = $state<HairId>(hairOf(params.get("hair")));
+	// The sequence player's eyes read the page's own choice.
+	$effect(() => {
+		faceState.lashes = lashes;
+		faceState.hair = hair;
+	});
+	// The sequence player's eyes read the page's own choice.
+
 </script>
 
 {#snippet face(state: EyeState, tint: string, lid: number, label: string, theme?: ThemeId)}
 	<figure>
 		<div class="pill">
-			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} />
+			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} {lashes} {hair} />
 		</div>
 		<figcaption>{label}</figcaption>
 	</figure>
@@ -73,6 +86,22 @@
 
 <main>
 	<h1>Winku eyes</h1>
+
+	<section class="addons">
+		<h2>Add-ons (apply to every tile below)</h2>
+		<div class="picks" role="radiogroup" aria-label="Eyelashes">
+			<span>Eyelashes</span>
+			{#each LASH_IDS as id (id)}
+				<button type="button" role="radio" aria-checked={lashes === id} class:on={lashes === id} onclick={() => (lashes = id)}>{LASH_LABELS[id]}</button>
+			{/each}
+		</div>
+		<div class="picks" role="radiogroup" aria-label="Hair">
+			<span>Hair</span>
+			{#each HAIR_IDS as id (id)}
+				<button type="button" role="radio" aria-checked={hair === id} class:on={hair === id} onclick={() => (hair = id)}>{HAIR_LABELS[id]}</button>
+			{/each}
+		</div>
+	</section>
 
 	<section>
 		<h2>Sequence player (the real controller; see docs/EYES.md)</h2>
@@ -182,6 +211,33 @@
 	}
 	.sample .e {
 		color: var(--error);
+	}
+	.picks {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 8px;
+	}
+	.picks span {
+		width: 80px;
+		font-size: 13px;
+		color: var(--muted);
+	}
+	.picks button {
+		padding: 5px 12px;
+		border: 1px solid var(--line-strong);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--text);
+		font: inherit;
+		font-size: 13px;
+		cursor: pointer;
+	}
+	.picks button.on {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
 	}
 	figure {
 		display: grid;
