@@ -187,19 +187,22 @@ export class EyeController {
 
 	/** Applies Settings > Eyes. */
 	configure(fx: EffectSettings) {
-		this.#effects = fx.effects;
-		this.#hidden = fx.hidden;
-		this.#motion = fx.motion;
-		const sleepWas = this.#sleepWhenIdle;
-		this.#sleepWhenIdle = fx.sleepWhenIdle === true;
-		// Switched off while asleep: wake up; switched on: start the countdown. untrack: configure
-		// runs inside effects (the Settings preview), and touch() reads and writes `sleeping`.
-		if (this.#sleepWhenIdle !== sleepWas) untrack(() => this.touch());
-		if (!this.lively || !fx.motion.pointer.on) this.#resetGaze();
-		if (!fx.motion.micro.on) this.#clearMicro();
-		if (!fx.motion.hover.on) this.hoverLeave();
-		if (!this.lively || !fx.motion.confusion.on) this.#stopPressure();
-		this.#rearm();
+		// A command, not a reading: callers run it inside effects (the Settings preview), and it
+		// reads and writes the eyes' own state, so none of that may subscribe the caller.
+		untrack(() => {
+			this.#effects = fx.effects;
+			this.#hidden = fx.hidden;
+			this.#motion = fx.motion;
+			const sleepWas = this.#sleepWhenIdle;
+			this.#sleepWhenIdle = fx.sleepWhenIdle === true;
+			// Switched off while asleep: wake up; switched on: start the countdown.
+			if (this.#sleepWhenIdle !== sleepWas) this.touch();
+			if (!this.lively || !fx.motion.pointer.on) this.#resetGaze();
+			if (!fx.motion.micro.on) this.#clearMicro();
+			if (!fx.motion.hover.on) this.hoverLeave();
+			if (!this.lively || !fx.motion.confusion.on) this.#stopPressure();
+			this.#rearm();
+		});
 	}
 
 	/** The pointer came onto the pill: after a short rest the hover look shows, until it leaves. */
