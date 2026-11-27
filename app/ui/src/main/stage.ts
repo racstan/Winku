@@ -115,13 +115,13 @@ export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, head
 }
 
 /** Auto-collapse (SPEC §3): how long the open bar (or transcript) waits with nothing happening
- * before it folds back to the resting pill, or null when it never does. Minutes outside 1–30
- * read as the default, 3. */
-export function collapseAfter(eyes: { autoCollapse?: boolean; collapseMinutes?: number } | undefined): number | null {
+ * before it folds back to the resting pill, or null when it never does. Seconds outside 5–1800
+ * read as the default, 180. */
+export function collapseAfter(eyes: { autoCollapse?: boolean; collapseSeconds?: number } | undefined): number | null {
 	if (eyes?.autoCollapse === false) return null;
-	const m = eyes?.collapseMinutes;
-	const minutes = typeof m === "number" && Number.isInteger(m) && m >= 1 && m <= 30 ? m : 3;
-	return minutes * 60_000;
+	const s = eyes?.collapseSeconds;
+	const seconds = typeof s === "number" && Number.isInteger(s) && s >= 5 && s <= 1800 ? s : 180;
+	return seconds * 1000;
 }
 
 /** What holds the open bar when its countdown runs out: the countdown starts over instead. */

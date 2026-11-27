@@ -441,6 +441,7 @@
 		{ key: "saccade", title: "Saccades", desc: "The eyes jump to where they look, with a tiny overshoot, instead of sliding.", controls: [{ field: "speed", label: "Speed" }] },
 		{ key: "highlight", title: "Moving highlight", desc: "The shine on each eye drifts a little against the gaze, for depth.", controls: [{ field: "intensity", label: "Strength" }] },
 		{ key: "confusion", title: "Confusion", desc: "Shake the mouse and the eyes get more and more confused, then let off a puff.", controls: [{ field: "intensity", label: "Sensitivity" }] },
+		{ key: "held", title: "Blush when held", desc: "While you drag Winku around, it blushes.", controls: [] },
 		{ key: "hover", title: "Hover", desc: "The eyes brighten and a soft ripple spreads when the pointer rests on the pill.", controls: [{ field: "intensity", label: "Strength" }] },
 		{ key: "caret", title: "Glance at the caret", desc: "Windows only. A quick look at the text box in the app you type in.", controls: [{ field: "speed", label: "Hold" }] },
 	];
@@ -928,11 +929,12 @@
 		content?.scrollTo(0, 0);
 	}
 
-	/** Auto-collapse minutes on offer (1–30), plus a value set in the file that isn't one of them. */
+	/** Auto-collapse delays on offer, in seconds (5 s–30 min), plus a value set in the file that isn't one of them. */
 	function collapseOptions(current: number): SelectOption<number>[] {
-		const minutes = [1, 2, 3, 5, 10, 15, 20, 30];
-		if (!minutes.includes(current)) minutes.push(current);
-		return minutes.sort((a, b) => a - b).map((m) => ({ value: m, label: m === 1 ? "1 minute" : `${m} minutes` }));
+		const seconds = [5, 10, 15, 30, 45, 60, 120, 180, 300, 600, 900, 1200, 1800];
+		if (!seconds.includes(current)) seconds.push(current);
+		const label = (s: number) => (s < 60 ? `${s} seconds` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : s === 60 ? "1 minute" : `${s / 60} minutes`);
+		return seconds.sort((a, b) => a - b).map((s) => ({ value: s, label: label(s) }));
 	}
 </script>
 
@@ -1728,24 +1730,27 @@
 						/>
 					</div>
 					<div class="row">
+						<div class="label"><span class="title">Hide the eyes</span><span class="desc">A tray icon appears while they're hidden.</span></div>
+						<Switch label="Hide the eyes" checked={settings.eyes.hidden} onchange={(v) => save({ eyes: { ...settings!.eyes, hidden: v } })} />
+					</div>
+				</div>
+				<h3>Auto-collapse</h3>
+				<div class="group">
+					<div class="row">
 						<div class="label"><span class="title">Auto-collapse</span><span class="desc">Fold the open bar back to the pill when you leave it alone. Never mid-reply or with unsent text.</span></div>
 						<Switch label="Auto-collapse" checked={settings.eyes.autoCollapse} onchange={(v) => save({ eyes: { ...settings!.eyes, autoCollapse: v } })} />
 					</div>
 					{#if settings.eyes.autoCollapse}
 						<div class="row">
-							<div class="label"><span class="title">Collapse after</span></div>
+							<div class="label"><span class="title">Collapse after</span><span class="desc">How long the bar waits with nothing happening.</span></div>
 							<Select
 								label="Collapse after"
-								options={collapseOptions(settings.eyes.collapseMinutes)}
-								value={settings.eyes.collapseMinutes}
-								onchange={(collapseMinutes) => save({ eyes: { ...settings!.eyes, collapseMinutes } })}
+								options={collapseOptions(settings.eyes.collapseSeconds)}
+								value={settings.eyes.collapseSeconds}
+								onchange={(collapseSeconds) => save({ eyes: { ...settings!.eyes, collapseSeconds } })}
 							/>
 						</div>
 					{/if}
-					<div class="row">
-						<div class="label"><span class="title">Hide the eyes</span><span class="desc">A tray icon appears while they're hidden.</span></div>
-						<Switch label="Hide the eyes" checked={settings.eyes.hidden} onchange={(v) => save({ eyes: { ...settings!.eyes, hidden: v } })} />
-					</div>
 				</div>
 				<h3>Look</h3>
 				<div class="group">
@@ -1770,6 +1775,12 @@
 							{/if}
 						</div>
 					{/each}
+					<div class="motion">
+						<div class="row">
+							<div class="label"><span class="title">Sleep when idle</span><span class="desc">After 10 minutes with nothing happening the eyes close and sleep. Off: they stay awake.</span></div>
+							<Switch label="Sleep when idle" checked={settings.eyes.sleepWhenIdle} onchange={(v) => save({ eyes: { ...settings!.eyes, sleepWhenIdle: v } })} />
+						</div>
+					</div>
 					<div class="motion">
 						<div class="row">
 							<div class="label"><span class="title">Wake when the pointer comes near</span><span class="desc">Sleeping eyes wake as the pointer nears the pill. In Battery saver they wake only when the pointer is right on the eyes.</span></div>

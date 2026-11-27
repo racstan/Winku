@@ -37,6 +37,8 @@ export interface EffectSettings {
 	effects: "lively" | "saver";
 	motion: Motion;
 	hidden: boolean;
+	/** Fall asleep after `SLEEP_AFTER_MS` idle; off (or left out) keeps them awake. */
+	sleepWhenIdle?: boolean;
 }
 
 const SLEEP_AFTER_MS = 10 * 60_000;
@@ -128,6 +130,8 @@ export class EyeController {
 	pressure = $state(0);
 	/** The puff was let off a moment ago: the relieved look. */
 	relieved = $state(false);
+	/** The pill is being dragged: it blushes (the Held motion). */
+	held = $state(false);
 	/** The puff came from a big build-up: the relieved look also sweats. */
 	sweaty = $state(false);
 
@@ -135,6 +139,7 @@ export class EyeController {
 		if (this.sleeping) return "sleeping";
 		if (this.transient) return this.transient;
 		if (this.activity !== "idle") return this.activity;
+		if (this.held && this.#motion.held.on) return "embarrassed";
 		if (this.relieved) return this.sweaty ? "relievedSweat" : "relieved";
 		if (this.#motion.confusion.on && this.pressure > UNEVEN_AT) return "strained";
 		return this.hovering && this.#motion.hover.on ? "hover" : "idle";
@@ -160,6 +165,7 @@ export class EyeController {
 	#microResetTimer: ReturnType<typeof setTimeout> | undefined;
 	#hoverTimer: ReturnType<typeof setTimeout> | undefined;
 	#pressureTimer: ReturnType<typeof setTimeout> | undefined;
+	#sleepWhenIdle = false;
 	#relievedTimer: ReturnType<typeof setTimeout> | undefined;
 	#mopTimer: ReturnType<typeof setTimeout> | undefined;
 	#longRunTimer: ReturnType<typeof setTimeout> | undefined;
@@ -191,6 +197,7 @@ export class EyeController {
 		this.sleeping = false;
 		if (wasAsleep) this.#rearm();
 		clearTimeout(this.#sleepTimer);
+		if (!this.#sleepWhenIdle) return;
 		this.#sleepTimer = setTimeout(() => {
 			if (this.activity === "idle") {
 				this.sleeping = true;
@@ -215,6 +222,9 @@ export class EyeController {
 		this.#effects = fx.effects;
 		this.#hidden = fx.hidden;
 		this.#motion = fx.motion;
+		this.#sleepWhenIdle = fx.sleepWhenIdle === true;
+		// Switched off while asleep: wake up; switched on: start the countdown.
+		this.touch();
 		if (!this.lively || !fx.motion.pointer.on) this.#resetGaze();
 		if (!fx.motion.micro.on) this.#clearMicro();
 		if (!fx.motion.hover.on) this.hoverLeave();
@@ -246,10 +256,21 @@ export class EyeController {
 		this.#rearm();
 	}
 
+	/** The pill was picked up (true) or dropped (false) with the mouse. Dragging moves the pointer
+	 * fast, so it never counts as shaking. */
+	setHeld(on: boolean) {
+		this.held = on;
+		if (on) {
+			this.hoverLeave();
+			this.#stopPressure();
+		}
+		this.touch();
+	}
+
 	/** The pointer, in window px (from the shell's `pointer` event). */
 	pointerAt(at: Point, now = performance.now()) {
 		if (!this.lively || !this.awake) return;
-		if (this.#motion.confusion.on && this.activity === "idle") {
+		if (this.#motion.confusion.on && this.activity === "idle" && !this.held) {
 			this.#pressure.sensitivity = this.#motion.confusion.intensity;
 			this.#pressure.sample(at.x, at.y, now);
 			this.advancePressure(now);

@@ -30,7 +30,7 @@ export interface Tune {
 	frequency: number;
 }
 
-export const MOTIONS = ["blink", "glance", "micro", "pointer", "caret", "hover", "saccade", "highlight", "confusion"] as const;
+export const MOTIONS = ["blink", "glance", "micro", "pointer", "caret", "hover", "saccade", "highlight", "confusion", "held"] as const;
 export type MotionName = (typeof MOTIONS)[number];
 export type Motion = Record<MotionName, Tune>;
 
@@ -63,16 +63,18 @@ export interface Settings {
 		effects: EyeEffects;
 		/** One switch and tuning multipliers per eye motion (SPEC §4). */
 		motion: Motion;
+		/** The eyes fall asleep after 10 idle minutes; off by default. */
+		sleepWhenIdle: boolean;
 		/** Lively: sleeping eyes wake when the pointer comes near the pill. */
 		wakeOnHover: boolean;
 		/** Logical px, 0–200: how near counts. */
 		wakeDistance: number;
 		/** Frame-rate cap of the dot field: 15, 24 or 30. */
 		fps: 15 | 24 | 30;
-		/** Fold the open bar to the pill after `collapseMinutes` with nothing happening (SPEC §3). */
+		/** Fold the open bar to the pill after `collapseSeconds` with nothing happening (SPEC §3). */
 		autoCollapse: boolean;
-		/** 1–30. */
-		collapseMinutes: number;
+		/** 5–1800. */
+		collapseSeconds: number;
 		/** Face theme (SPEC §4): midnight is today's dark look. */
 		theme: ThemeId;
 		/** Resting eye colour: by thinking level, a fixed colour or `custom`. */

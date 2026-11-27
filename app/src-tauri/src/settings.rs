@@ -107,8 +107,9 @@ pub struct Point {
     pub y: f64,
 }
 
-/// Minutes of nothing happening before the open bar folds (SPEC §3, auto-collapse).
-pub const DEFAULT_COLLAPSE_MINUTES: u8 = 3;
+/// Seconds of nothing happening before the open bar folds (SPEC §3, auto-collapse), and the range.
+pub const DEFAULT_COLLAPSE_SECONDS: u16 = 180;
+pub const COLLAPSE_SECONDS: std::ops::RangeInclusive<u16> = 5..=1800;
 /// How near the pointer wakes sleeping eyes, in logical px.
 pub const DEFAULT_WAKE_DISTANCE: f64 = 48.0;
 /// Frame-rate cap choices for the dot field, and the default.
@@ -135,16 +136,18 @@ pub struct Eyes {
     pub effects: String,
     /// One switch and three tuning multipliers per eye motion (SPEC §4, Settings > Eyes > Motion).
     pub motion: Motion,
+    /// The eyes fall asleep after 10 idle minutes (off by default: they stay awake).
+    pub sleep_when_idle: bool,
     /// Lively: sleeping eyes wake when the pointer comes within `wake_distance` of the pill.
     pub wake_on_hover: bool,
     /// Logical px, 0-200; anything else reads as the default, 48.
     pub wake_distance: f64,
     /// Frame-rate cap of the dot field: 15, 24 or 30; anything else reads as 30.
     pub fps: u8,
-    /// Fold the open bar back to the pill after `collapse_minutes` with nothing happening.
+    /// Fold the open bar back to the pill after `collapse_seconds` with nothing happening.
     pub auto_collapse: bool,
-    /// 1-30; anything else reads as the default, 3.
-    pub collapse_minutes: u8,
+    /// 5-1800; anything else reads as the default, 180.
+    pub collapse_seconds: u16,
     /// One of `THEMES`; anything else reads as "midnight".
     pub theme: String,
     /// One of `EYE_COLOURS`; anything else reads as "level".
@@ -213,10 +216,11 @@ pub struct Motion {
     pub saccade: Tune,
     pub highlight: Tune,
     pub confusion: Tune,
+    pub held: Tune,
 }
 
 impl Motion {
-    fn tunes_mut(&mut self) -> [&mut Tune; 9] {
+    fn tunes_mut(&mut self) -> [&mut Tune; 10] {
         [
             &mut self.blink,
             &mut self.glance,
@@ -227,6 +231,7 @@ impl Motion {
             &mut self.saccade,
             &mut self.highlight,
             &mut self.confusion,
+            &mut self.held,
         ]
     }
 }
@@ -263,6 +268,19 @@ impl Eyes {
         if self.extra.remove("lookAtTyping") == Some(Value::Bool(false)) {
             self.motion.caret.on = false;
         }
+        // Files from before the delay was in seconds kept it in minutes.
+        if let Some(minutes) = self
+            .extra
+            .remove("collapseMinutes")
+            .and_then(|v| v.as_u64())
+        {
+            if (1..=30).contains(&minutes) && self.collapse_seconds == DEFAULT_COLLAPSE_SECONDS {
+                self.collapse_seconds = minutes as u16 * 60;
+            }
+        }
+        if !COLLAPSE_SECONDS.contains(&self.collapse_seconds) {
+            self.collapse_seconds = DEFAULT_COLLAPSE_SECONDS;
+        }
     }
 
     /// Pointer and caret effects are live: Lively and the eyes shown.
@@ -279,11 +297,12 @@ impl Default for Eyes {
             positions: BTreeMap::new(),
             effects: "lively".into(),
             motion: Motion::default(),
+            sleep_when_idle: false,
             wake_on_hover: true,
             wake_distance: DEFAULT_WAKE_DISTANCE,
             fps: DEFAULT_FPS,
             auto_collapse: true,
-            collapse_minutes: DEFAULT_COLLAPSE_MINUTES,
+            collapse_seconds: DEFAULT_COLLAPSE_SECONDS,
             theme: THEMES[0].into(),
             eye_colour: EYE_COLOURS[0].into(),
             custom_colour: DEFAULT_CUSTOM_COLOUR.into(),
@@ -542,9 +561,6 @@ impl Settings {
     pub fn normalize(&mut self) {
         self.voice.normalize();
         self.eyes.normalize();
-        if !(1..=30).contains(&self.eyes.collapse_minutes) {
-            self.eyes.collapse_minutes = DEFAULT_COLLAPSE_MINUTES;
-        }
         let defaults = default_actions();
         self.actions.truncate(5);
         let have = self.actions.len();
@@ -808,6 +824,7 @@ mod tests {
             "saccade",
             "highlight",
             "confusion",
+            "held",
         ]
         .iter()
         .map(|k| (*k, tune.clone()))
@@ -819,8 +836,8 @@ mod tests {
                 "effects": "lively", "motion": Value::Object(
                     motion.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
                 ),
-                "wakeOnHover": true, "wakeDistance": 48.0, "fps": 30,
-                "autoCollapse": true, "collapseMinutes": 3,
+                "sleepWhenIdle": false, "wakeOnHover": true, "wakeDistance": 48.0, "fps": 30,
+                "autoCollapse": true, "collapseSeconds": 180,
                 "theme": "midnight", "eyeColour": "level", "customColour": "#5EF6F0"
             })
         );
@@ -981,6 +998,16 @@ mod tests {
     }
 
     #[test]
+    fn collapse_seconds_out_of_range_read_as_the_default() {
+        for (seconds, want) in [(0, 180), (4, 180), (5, 5), (1800, 1800), (1801, 180)] {
+            let mut settings: Settings =
+                serde_json::from_value(json!({ "eyes": { "collapseSeconds": seconds } })).unwrap();
+            settings.normalize();
+            assert_eq!(settings.eyes.collapse_seconds, want, "{seconds}");
+        }
+    }
+
+    #[test]
     fn theme_and_eye_colour_bad_values_read_as_the_default() {
         for t in THEMES {
             let mut s: Settings =
@@ -1028,12 +1055,14 @@ mod tests {
     }
 
     #[test]
-    fn collapse_minutes_out_of_range_read_as_the_default() {
-        for (minutes, want) in [(0, 3), (1, 1), (30, 30), (31, 3), (200, 3)] {
+    fn old_collapse_minutes_become_seconds() {
+        for (minutes, want) in [(1, 60), (5, 300), (30, 1800), (0, 180), (31, 180)] {
             let mut settings: Settings =
                 serde_json::from_value(json!({ "eyes": { "collapseMinutes": minutes } })).unwrap();
             settings.normalize();
-            assert_eq!(settings.eyes.collapse_minutes, want, "{minutes}");
+            assert_eq!(settings.eyes.collapse_seconds, want, "{minutes}");
+            let back = serde_json::to_value(&settings).unwrap();
+            assert!(back["eyes"].get("collapseMinutes").is_none());
         }
     }
 
@@ -1046,7 +1075,7 @@ mod tests {
         assert!(settings.eyes.motion.caret.on);
         assert!(settings.eyes.lively());
         assert!(settings.eyes.auto_collapse);
-        assert_eq!(settings.eyes.collapse_minutes, 3);
+        assert_eq!(settings.eyes.collapse_seconds, 180);
         let saver: Settings =
             serde_json::from_value(json!({ "eyes": { "effects": "saver" } })).unwrap();
         assert!(!saver.eyes.lively());

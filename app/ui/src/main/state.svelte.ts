@@ -542,10 +542,10 @@ export class MainState {
 	// ── incoming ──
 
 	#applyEyeEffects(settings: Settings) {
-		const { effects, motion, hidden, fps } = settings.eyes;
+		const { effects, motion, hidden, fps, sleepWhenIdle } = settings.eyes;
 		setFps(fps);
 		applyAppearance(settings.eyes);
-		this.eyes.configure({ effects, motion, hidden });
+		this.eyes.configure({ effects, motion, hidden, sleepWhenIdle: sleepWhenIdle === true });
 	}
 
 	#onSettings(settings: Settings) {
@@ -725,6 +725,9 @@ export class MainState {
 				break;
 			case "fullscreen":
 				this.eyes.setFullscreen(event.active);
+				break;
+			case "held":
+				this.eyes.setHeld(event.active);
 				break;
 			case "hotkey_hint":
 				this.hotkeyHints = event.show;

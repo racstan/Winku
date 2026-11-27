@@ -93,12 +93,12 @@ test("a visual's wide bubble opens under the resting pill, growing from the eyes
 
 test("auto-collapse waits the set minutes, 3 by default, and never when off", () => {
 	expect(collapseAfter(undefined)).toBe(180_000);
-	expect(collapseAfter({ autoCollapse: true, collapseMinutes: 3 })).toBe(180_000);
-	expect(collapseAfter({ autoCollapse: true, collapseMinutes: 1 })).toBe(60_000);
-	expect(collapseAfter({ autoCollapse: true, collapseMinutes: 30 })).toBe(1_800_000);
-	expect(collapseAfter({ autoCollapse: false, collapseMinutes: 5 })).toBeNull();
+	expect(collapseAfter({ autoCollapse: true, collapseSeconds: 180 })).toBe(180_000);
+	expect(collapseAfter({ autoCollapse: true, collapseSeconds: 5 })).toBe(5_000);
+	expect(collapseAfter({ autoCollapse: true, collapseSeconds: 1800 })).toBe(1_800_000);
+	expect(collapseAfter({ autoCollapse: false, collapseSeconds: 30 })).toBeNull();
 	// Out of range or missing reads as the default.
-	for (const m of [0, 31, 2.5, Number.NaN]) expect(collapseAfter({ autoCollapse: true, collapseMinutes: m })).toBe(180_000);
+	for (const s of [0, 4, 1801, 2.5, Number.NaN]) expect(collapseAfter({ autoCollapse: true, collapseSeconds: s })).toBe(180_000);
 	expect(collapseAfter({})).toBe(180_000);
 });
 
