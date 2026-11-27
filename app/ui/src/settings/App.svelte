@@ -40,8 +40,8 @@
 	import Switch from "../lib/Switch.svelte";
 	import { duplicates } from "../lib/hotkey.ts";
 	import "../lib/theme.css";
-	import { applyAppearance } from "../lib/appearance.svelte.ts";
-	import { restingTint } from "../lib/appearance.ts";
+	import { applyFaceTheme, followSystemScheme } from "../lib/appearance.svelte.ts";
+	import { restingTint, themeOf } from "../lib/appearance.ts";
 	import LookPicker from "../lib/eyes/LookPicker.svelte";
 	import { defaultSettings } from "../lib/defaults.ts";
 	import { defaultMotion, type MotionName, type Settings, type Tune } from "../lib/settings.ts";
@@ -78,7 +78,9 @@
 
 	let settings = $state<Settings | null>(null);
 	// The theme applies to this window too, live.
-	$effect(() => applyAppearance(settings?.eyes));
+	// The page follows the OS scheme; Winku's theme shows only in the pill previews (SPEC §4).
+	$effect(() => followSystemScheme());
+	$effect(() => applyFaceTheme(settings?.eyes));
 	let hasKey = $state(false);
 	let providers: ProviderInfo[] = $state([]);
 	let models: ModelInfo[] = $state([]);
@@ -1758,7 +1760,7 @@
 				</div>
 				<h3>Motion</h3>
 				<div class="group">
-					<MotionPreview motion={settings.eyes.motion} tint={restingTint("medium", settings.eyes.eyeColour, settings.eyes.customColour)} />
+					<MotionPreview motion={settings.eyes.motion} theme={themeOf(settings.eyes.theme)} tint={restingTint("medium", settings.eyes.eyeColour, settings.eyes.customColour)} />
 					{#each MOTION_ROWS as row (row.key)}
 						{@const tune = settings.eyes.motion[row.key]}
 						<div class="motion">

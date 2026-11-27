@@ -6,8 +6,10 @@
 	import { EyeController } from "./controller.svelte.ts";
 	import Eyes from "./Eyes.svelte";
 	import { TINTS } from "./look.ts";
+	import { themeStyle, type ThemeId } from "../appearance.ts";
 
-	let { motion, tint = TINTS.medium }: { motion: Motion; tint?: string } = $props();
+	/** `theme`: Winku's theme, shown on the pill even though the Settings page follows the OS scheme. */
+	let { motion, tint = TINTS.medium, theme = "midnight" }: { motion: Motion; tint?: string; theme?: ThemeId } = $props();
 
 	const ctrl = new EyeController();
 	let eyes: Eyes | undefined = $state();
@@ -47,7 +49,7 @@
 </script>
 
 <div class="preview" role="group" aria-label="Preview" bind:this={box} onpointermove={move}>
-	<div class="pill" role="presentation" onpointerenter={() => ctrl.hoverEnter()} onpointerleave={() => ctrl.hoverLeave()}>
+	<div class="pill" role="presentation" style={themeStyle(theme, true)} onpointerenter={() => ctrl.hoverEnter()} onpointerleave={() => ctrl.hoverLeave()}>
 		<Eyes
 			bind:this={eyes}
 			expression={ctrl.state}
