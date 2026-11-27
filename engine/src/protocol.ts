@@ -288,7 +288,7 @@ export interface ConfigureCommand {
 	askBeforeRunning: boolean;
 	/** allowKey values the user chose "Always allow" for. */
 	alwaysAllow: string[];
-	/** Web search choice (settings.search). Absent = SearXNG at its default address. */
+	/** Web search choice (settings.search). Absent = none chosen (off). */
 	search?: { provider: "searxng" | "brave" | "tavily" | "exa" | "serper" | "off"; searxngUrl?: string };
 	/** The chosen provider's API key (Credential Manager). Without one a keyed provider has no web_search tool. Held in memory only. */
 	searchApiKey?: string;
