@@ -777,6 +777,9 @@ pub fn hotkeys_changed(old: &Settings, new: &Settings) -> bool {
     old.hotkeys != new.hotkeys || old.leader_key != new.leader_key
 }
 
+/// Quick actions think "off" by default (SPEC §10), Main "medium".
+const QUICK_THINKING: &str = "off";
+
 /// Scopes `reset` accepts: the Settings pages, and `all`.
 pub const RESET_SCOPES: [&str; 10] = [
     "model",
@@ -807,8 +810,11 @@ pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
     }
     match scope {
         "model" => {
-            for c in [&mut s.main, &mut s.quick].into_iter().flatten() {
+            if let Some(c) = s.main.as_mut() {
                 c.thinking = default_thinking();
+            }
+            if let Some(c) = s.quick.as_mut() {
+                c.thinking = QUICK_THINKING.into();
             }
         }
         "conversation" => {
@@ -845,7 +851,7 @@ pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
                 ..c
             });
             next.quick = s.quick.take().map(|c| ModelChoice {
-                thinking: default_thinking(),
+                thinking: QUICK_THINKING.into(),
                 ..c
             });
             next.extra = std::mem::take(&mut s.extra);
@@ -1508,8 +1514,16 @@ mod tests {
     fn touched() -> Settings {
         let mut s = Settings::default();
         s.provider = Some(json!({ "id": "x" }));
-        s.main = Some(ModelChoice { id: "m".into(), thinking: "high".into(), extra: Extra::new() });
-        s.quick = Some(ModelChoice { id: "q".into(), thinking: "low".into(), extra: Extra::new() });
+        s.main = Some(ModelChoice {
+            id: "m".into(),
+            thinking: "high".into(),
+            extra: Extra::new(),
+        });
+        s.quick = Some(ModelChoice {
+            id: "q".into(),
+            thinking: "low".into(),
+            extra: Extra::new(),
+        });
         s.context_limit = 20_000;
         s.compaction_reserve_tokens = Some(5000);
         s.assistant_style = "dry".into();
@@ -1525,7 +1539,9 @@ mod tests {
         s.hotkeys.summon = "Ctrl+K".into();
         s.leader_key = Some("F13".into());
         s.eyes.size = "large".into();
-        s.eyes.positions.insert("sig".into(), Point { x: 1.0, y: 2.0 });
+        s.eyes
+            .positions
+            .insert("sig".into(), Point { x: 1.0, y: 2.0 });
         s.launch_at_login = false;
         s.updates = "notify".into();
         s.extra.insert("future".into(), json!("kept"));
@@ -1539,13 +1555,23 @@ mod tests {
         let r = |scope| reset(&t, scope).unwrap();
 
         let s = r("model");
-        assert_eq!((s.main.as_ref().unwrap().id.as_str(), s.main.as_ref().unwrap().thinking.as_str()), ("m", "medium"));
+        assert_eq!(
+            (
+                s.main.as_ref().unwrap().id.as_str(),
+                s.main.as_ref().unwrap().thinking.as_str()
+            ),
+            ("m", "medium")
+        );
         assert_eq!(s.quick.as_ref().unwrap().id, "q");
+        assert_eq!(s.quick.as_ref().unwrap().thinking, "off");
         assert_eq!(s.provider, t.provider);
         assert_eq!(s.context_limit, 20_000);
 
         let s = r("conversation");
-        assert_eq!((s.context_limit, s.compaction_reserve_tokens), (d.context_limit, None));
+        assert_eq!(
+            (s.context_limit, s.compaction_reserve_tokens),
+            (d.context_limit, None)
+        );
         assert_eq!(s.assistant_style, "");
         assert!(s.ask_before_running);
 
@@ -1585,7 +1611,11 @@ mod tests {
         assert_eq!(s.eyes.size, "large");
 
         for scope in RESET_SCOPES {
-            assert_eq!(r(scope).extra.get("future"), Some(&json!("kept")), "{scope}");
+            assert_eq!(
+                r(scope).extra.get("future"),
+                Some(&json!("kept")),
+                "{scope}"
+            );
             assert_eq!(r(scope).provider, t.provider, "{scope}");
             assert_eq!(r(scope).main.unwrap().id, "m", "{scope}");
             assert_eq!(r(scope).quick.unwrap().id, "q", "{scope}");
@@ -1597,8 +1627,16 @@ mod tests {
         let s = reset(&touched(), "all").unwrap();
         let mut expect = Settings::default();
         expect.provider = s.provider.clone();
-        expect.main = Some(ModelChoice { id: "m".into(), thinking: "medium".into(), extra: Extra::new() });
-        expect.quick = Some(ModelChoice { id: "q".into(), thinking: "medium".into(), extra: Extra::new() });
+        expect.main = Some(ModelChoice {
+            id: "m".into(),
+            thinking: "medium".into(),
+            extra: Extra::new(),
+        });
+        expect.quick = Some(ModelChoice {
+            id: "q".into(),
+            thinking: "off".into(),
+            extra: Extra::new(),
+        });
         expect.extra.insert("future".into(), json!("kept"));
         expect.voice.extra.insert("future".into(), json!(1));
         assert_eq!(s, expect);

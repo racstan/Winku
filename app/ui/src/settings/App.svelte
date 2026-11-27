@@ -992,6 +992,15 @@
 		settings = await shell.settingsReset(scope);
 	}
 
+	async function resetPillPosition() {
+		clearTimeout(saveTimer);
+		// Take the cleared positions, so a later save can't write the old ones back.
+		settings = await shell.pillResetPosition();
+	}
+
+	/** Pages the shell can reset (settings::RESET_SCOPES); others show no Reset group. */
+	const RESET_PAGES = ["model", "conversation", "tools", "speech", "memory", "actions", "keys", "eyes", "app"];
+
 	function go(id: string) {
 		confirmReset = null;
 		page = id;
@@ -1920,7 +1929,7 @@
 					</div>
 					<div class="row">
 						<div class="label"><span class="title">Pill position</span><span class="desc">Move the pill back to where it starts on a fresh install.</span></div>
-						<button type="button" class="btn" onclick={() => void shell.pillResetPosition()}>Reset pill position</button>
+						<button type="button" class="btn" onclick={resetPillPosition}>Reset pill position</button>
 					</div>
 				</div>
 			{:else if page === "schedules"}
@@ -1984,7 +1993,7 @@
 					</div>
 				</div>
 			{/if}
-			{#if page !== "schedules"}
+			{#if RESET_PAGES.includes(page)}
 				<h3>Reset</h3>
 				<div class="group">
 					<div class="row" class:confirm={confirmReset === "page"}>
