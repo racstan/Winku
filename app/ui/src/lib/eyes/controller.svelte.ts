@@ -7,6 +7,7 @@
 // micro-emotion on the resting pill, and eases the gaze toward the pointer and the caret. All of it
 // is one-off timers, never loops, and off while asleep, hidden, under a fullscreen app or with
 // reduced motion. One-off reactions (noted, yawn, wipe) always play because they mark events.
+import { untrack } from "svelte";
 import type { Mood } from "../../../../../engine/src/protocol.ts";
 import { defaultMotion, type Motion, type Tune } from "../settings.ts";
 import { Pressure, STEAM_AT } from "./pressure.ts";
@@ -279,9 +280,11 @@ export class EyeController {
 		this.#effects = fx.effects;
 		this.#hidden = fx.hidden;
 		this.#motion = fx.motion;
+		const sleepWas = this.#sleepWhenIdle;
 		this.#sleepWhenIdle = fx.sleepWhenIdle === true;
-		// Switched off while asleep: wake up; switched on: start the countdown.
-		this.touch();
+		// Switched off while asleep: wake up; switched on: start the countdown. untrack: configure
+		// runs inside effects (the Settings preview), and touch() reads and writes `sleeping`.
+		if (this.#sleepWhenIdle !== sleepWas) untrack(() => this.touch());
 		if (!this.lively || !fx.motion.pointer.on) this.#resetGaze();
 		if (!fx.motion.micro.on) this.#clearMicro();
 		if (!fx.motion.hover.on) this.hoverLeave();
