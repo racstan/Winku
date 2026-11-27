@@ -63,35 +63,64 @@ export function lashParts(kind: LashId, shape: LashShape, bodyY = 20): { fills: 
 	};
 }
 
-/** The lowest the hair reaches above the eye boxes (units; the smallest pill has room for about 60). */
-export const HAIR_TOP = -22;
+/**
+ * Hair sits on top of the pill, outside it, like hair on a head. It is drawn in its own box,
+ * `HAIR_VIEW` units, as wide as the pill (92 units = the pill's width): the pill's top edge is the
+ * line y = `HAIR_VIEW.top`, and the hair dips `HAIR_VIEW.h - HAIR_VIEW.top` units onto the pill,
+ * never far enough to reach the eyes. The pill is a stadium (its ends are half circles of radius
+ * 28 units), so the hair hugs its curve at the sides.
+ */
+export const HAIR_VIEW = { w: 92, h: 32, top: 24 } as const;
 
-/** Hair as SVG parts over a pair `width` units wide (both eye boxes and the gap); eyes start at y 20. */
-export function hairParts(kind: HairId, width: number): { fills: string[]; strokes: { d: string; width: number }[]; circles: { cx: number; cy: number; r: number }[] } {
-	const out = { fills: [] as string[], strokes: [] as { d: string; width: number }[], circles: [] as { cx: number; cy: number; r: number }[] };
-	const cx = width / 2;
+/** How far the hair rises above the pill's top edge, px, for a pill `pillW` px wide. */
+export function hairAbove(pillW: number): number {
+	return Math.ceil((pillW * HAIR_VIEW.top) / HAIR_VIEW.w);
+}
+
+/** How far the hair comes down onto the pill, px. */
+export function hairOverlap(pillW: number): number {
+	return (pillW * (HAIR_VIEW.h - HAIR_VIEW.top)) / HAIR_VIEW.w;
+}
+
+/** The pill's top edge at `x` (units), as y in the hair box: flat in the middle, curving down at the ends. */
+export function pillTopAt(x: number): number {
+	const r = 28;
+	const from = Math.min(x, HAIR_VIEW.w - x);
+	if (from >= r) return HAIR_VIEW.top;
+	const dx = r - Math.max(from, 0);
+	return HAIR_VIEW.top + r - Math.sqrt(Math.max(r * r - dx * dx, 0));
+}
+
+/** Hair as SVG in the `HAIR_VIEW` box: filled locks, a shine stroke, and a hair tie for the bun. */
+export function hairShapes(kind: HairId): { fills: string[]; shine: string | null; tie: { cx: number; cy: number; rx: number; ry: number } | null } {
 	if (kind === "tuft") {
-		// A cowlick: two tapered wisps rising from one root, the big one leaning right.
-		out.fills.push(`M ${f(cx - 4)} 14 Q ${f(cx - 11)} -8 ${f(cx + 9)} -20 Q ${f(cx + 1)} -6 ${f(cx + 4)} 14 Z`);
-		out.fills.push(`M ${f(cx - 3)} 14 Q ${f(cx - 16)} 2 ${f(cx - 13)} -10 Q ${f(cx - 8)} 0 ${f(cx + 1)} 14 Z`);
-	} else if (kind === "bangs") {
-		// A fringe cap over both eyes: a smooth arc on top, a scalloped soft edge below that stays above them.
-		const left = 20;
-		const right = width - 20;
-		const n = 5;
-		const step = (right - left) / n;
-		let d = `M ${f(left)} 12 Q ${f(cx)} -28 ${f(right)} 12`;
-		for (let i = 0; i < n; i++) {
-			const x1 = right - step * i;
-			const x2 = x1 - step;
-			const k = (x1 - step / 2 - cx) / ((right - left) / 2);
-			const low = 18 - 6 * k * k;
-			d += ` Q ${f(x1 - step * 0.1)} ${f(low + 5)} ${f(x1 - step / 2)} ${f(low)} Q ${f(x2 + step * 0.1)} ${f(low - 2)} ${f(x2)} 12`;
-		}
-		out.fills.push(`${d} Z`);
-	} else if (kind === "bun") {
-		out.fills.push(`M ${f(cx - 15)} 12 Q ${f(cx)} 4 ${f(cx + 15)} 12 Q ${f(cx)} 17 ${f(cx - 15)} 12 Z`);
-		out.circles.push({ cx: f(cx), cy: 0, r: 15 });
+		// A cowlick: three tapered locks springing from one spot in the middle of the top edge.
+		return {
+			fills: [
+				"M 42 27 Q 37 12 52 1 Q 47 13 50 27 Z",
+				"M 47 27 Q 52 15 64 12 Q 55 19 54 27 Z",
+				"M 39 27 Q 32 19 33 11 Q 38 19 45 27 Z",
+				"M 36 27.5 Q 46 22 56 27.5 Q 46 29.5 36 27.5 Z",
+			],
+			shine: "M 46 9 Q 48 5 51 3",
+			tie: null,
+		};
 	}
-	return out;
+	if (kind === "bangs") {
+		// A soft cap over the top of the pill, with a scalloped fringe resting on its top edge.
+		return {
+			fills: ["M 10 31 C 9 16 28 6 46 6 C 64 6 83 16 82 31 Q 78 23 73 32 Q 69 22 61 32 Q 55 21 46 32 Q 37 21 31 32 Q 23 22 19 32 Q 14 23 10 31 Z"],
+			shine: "M 27 13 Q 38 8 52 9",
+			tie: null,
+		};
+	}
+	if (kind === "bun") {
+		// A small round bun on top, held by a pink tie, on a cap that hugs the pill's top.
+		return {
+			fills: ["M 24 30 C 26 17 66 17 68 30 Q 46 26.5 24 30 Z", "M 46 0 A 9 9 0 1 1 45.99 0 Z"],
+			shine: "M 41 5 Q 44 2.5 48 3",
+			tie: { cx: 46, cy: 18.5, rx: 7, ry: 2.4 },
+		};
+	}
+	return { fills: [], shine: null, tie: null };
 }

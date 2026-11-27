@@ -4,6 +4,7 @@
 	// the loops (listening pulse, speaking bounce).
 	import type { ThinkingLevel } from "../../../../engine/src/protocol.ts";
 	import Eyes from "../lib/eyes/Eyes.svelte";
+	import Hair from "../lib/eyes/Hair.svelte";
 	import { faceState } from "../lib/appearance.svelte.ts";
 	import Player from "./Player.svelte";
 	import { type EyeState, lidFor, TINTS } from "../lib/eyes/look.ts";
@@ -78,7 +79,8 @@
 {#snippet face(state: EyeState, tint: string, lid: number, label: string, theme?: ThemeId)}
 	<figure>
 		<div class="pill">
-			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} {lashes} {hair} />
+			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} {lashes} />
+			<Hair kind={hair} pillW={140} light={THEMES[theme ?? "midnight"].light} />
 		</div>
 		<figcaption>{label}</figcaption>
 	</figure>
@@ -246,6 +248,8 @@
 		margin: 0;
 	}
 	.pill {
+		position: relative;
+		margin-top: 40px;
 		display: grid;
 		place-items: center;
 		width: 140px;

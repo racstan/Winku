@@ -24,6 +24,7 @@
 	} from "../appearance.ts";
 	import type { Settings } from "../settings.ts";
 	import Eyes from "./Eyes.svelte";
+	import Hair from "./Hair.svelte";
 
 	let { eyes, onchange }: { eyes: Settings["eyes"]; onchange: (patch: Partial<Settings["eyes"]>) => void } = $props();
 
@@ -36,7 +37,8 @@
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
 	<div class="preview" style={themeStyle(themeOf(eyes.theme), true)}>
 		<div class="pill" role="img" aria-label="Preview of the eyes with the chosen theme and colour">
-			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} lashes={lashesOf(eyes.lashes)} hair={hairOf(eyes.hair)} />
+			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} lashes={lashesOf(eyes.lashes)} />
+			<Hair kind={hairOf(eyes.hair)} pillW={140} light={THEMES[themeOf(eyes.theme)].light} />
 		</div>
 		<div class="sample" aria-hidden="true">
 			<span class="bubble">Hello, this is how replies look.</span>
@@ -125,6 +127,8 @@
 		background: var(--panel);
 	}
 	.pill {
+		position: relative;
+		margin-top: 36px;
 		display: grid;
 		place-items: center;
 		width: 200px;

@@ -9,8 +9,8 @@
 	import { Tween } from "svelte/motion";
 	import type { Motion } from "../settings.ts";
 	import { glanceFrames, holdIfSmall, saccadeFrames } from "./gaze.ts";
-	import { type HairId, type LashId, onFace, THEMES, type ThemeId } from "../appearance.ts";
-	import { hairParts, lashParts, type LashShape } from "./addons.ts";
+	import { type LashId, onFace, THEMES, type ThemeId } from "../appearance.ts";
+	import { lashParts, type LashShape } from "./addons.ts";
 	import { faceState } from "../appearance.svelte.ts";
 	import { lookFor, type EyeState } from "./look.ts";
 
@@ -40,12 +40,12 @@
 		pressure?: number;
 		/** The theme whose face the eyes sit on, when not the page's own (the gallery). */
 		theme?: ThemeId;
-		/** Add-ons (SPEC §4), off by default; when not given, the page's own choice. */
+		/** Eyelashes (SPEC §4, add-ons), off by default; when not given, the page's own choice. Hair
+		 * sits on top of the pill, outside the eyes: Hair.svelte. */
 		lashes?: LashId;
-		hair?: HairId;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1, hoverStill = false, pressure = 0, theme, lashes, hair }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1, hoverStill = false, pressure = 0, theme, lashes }: Props = $props();
 
 	const uid = $props.id();
 	const rawLook = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
@@ -54,12 +54,10 @@
 		const t = theme ?? faceState.theme;
 		return THEMES[t].light ? { ...rawLook, colour: onFace(rawLook.colour, t) } : rawLook;
 	});
-	// The add-ons: dark on a light face, a soft light colour on a dark one.
+	// The lashes: dark on a light face, a soft light colour on a dark one.
 	const lightFace = $derived(THEMES[theme ?? faceState.theme].light);
 	const lashKind = $derived(lashes ?? faceState.lashes);
-	const hairKind = $derived(hair ?? faceState.hair);
 	const lashInk = $derived(lightFace ? "#2b2433" : "#f3eefc");
-	const hairInk = $derived(lightFace ? "#4a4256" : "#d8cdf2");
 	const lashShapeOf = (side: number): LashShape => {
 		const s = shapeOf(side);
 		return s === "rect" || s === "arc" || s === "heart" || s === "spiral" ? s : "closed";
@@ -142,7 +140,6 @@
 	const shapeOf = (side: number) => look.shapes?.[side] ?? look.shape;
 	const box = $derived((eyeSize * 108) / 68);
 	const width = $derived(spacing + box);
-	const hairBits = $derived(hairParts(hairKind, width / box * 108));
 	const loop = $derived(animate && !reduceMotion ? look.loop : "none");
 	// Lid edge in % of the eye box; a soft mask rather than a dark cap, so it works on any face.
 	const lidEdge = $derived(lid > 0.01 && (look.shapes ?? [look.shape]).includes("rect") ? ((14 + lid * 68) / 108) * 100 : 0);
@@ -495,15 +492,6 @@
 		bind:this={pair}
 		style:transform="rotate({look.tilt * faceK}deg) translate({look.gaze[0] * faceK * eyeSize}px, {look.gaze[1] * faceK * eyeSize}px)"
 	>
-		{#if hairKind !== "none"}
-			<svg class="hair" viewBox="0 0 {(width / box) * 108} 108" {width} height={box} aria-hidden="true">
-				<g style:fill={hairInk} style:stroke={hairInk} stroke-linecap="round" opacity="0.85">
-					{#each hairBits.fills as d}<path {d} stroke="none" />{/each}
-					{#each hairBits.strokes as l}<path d={l.d} fill="none" stroke-width={l.width} />{/each}
-					{#each hairBits.circles as c}<circle cx={c.cx} cy={c.cy} r={c.r} stroke="none" />{/each}
-				</g>
-			</svg>
-		{/if}
 		<div
 			class="gazer"
 			class:ease={!saccadeOn}
@@ -668,9 +656,8 @@
 		display: block;
 		overflow: visible;
 	}
-	/* The add-ons sit over the eye (lashes) or above the pair (hair); neither takes the pointer. */
-	svg.lashes,
-	svg.hair {
+	/* The lashes sit over the eye and don't take the pointer. */
+	svg.lashes {
 		position: absolute;
 		top: 0;
 		left: 0;

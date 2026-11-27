@@ -9,6 +9,10 @@
 	import Attachments from "./Attachments.svelte";
 	import Connect from "./Connect.svelte";
 	import Head from "./Head.svelte";
+	import Hair from "../lib/eyes/Hair.svelte";
+	import { hairAbove } from "../lib/eyes/addons.ts";
+	import { THEMES } from "../lib/appearance.ts";
+	import { faceState } from "../lib/appearance.svelte.ts";
 	import Meta from "./Meta.svelte";
 	import HotkeyHints from "./HotkeyHints.svelte";
 	import ReplyBubble from "./ReplyBubble.svelte";
@@ -50,6 +54,9 @@
 	let chipsH = $state(0);
 	const showBubble = $derived((open && (app.needsConnect || transcript || large)) || showReply || app.toast !== null || app.desktopTask || showChips);
 	const above = $derived(app.layout.above);
+	// Hair (an add-on) sits on top of the pill, outside it. Only while the head is pill-high, and
+	// not where the strip's pills or a bubble above the pill would be.
+	const showHair = $derived(faceState.hair !== "none" && headH <= d.pillH && !inStrip && !(above && showBubble));
 	// Scrolled back through the conversation over the reply bubble: the bar and bubble widen to
 	// read it, and narrow again back at the end.
 	let browsing = $state(false);
@@ -89,7 +96,7 @@
 	let hintH = $state(0);
 	// A hovered selection unrolls over the reply, and past it when the reply is short or gone.
 	let peekH = $state(0);
-	type Drawn = { headW: number; headH: number; bubbleH: number; bubbleW: number; stripW: number; key: string };
+	type Drawn = { headW: number; headH: number; bubbleH: number; bubbleW: number; stripW: number; hairH: number; key: string };
 	let sent: Drawn | null = null;
 	let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
@@ -100,6 +107,7 @@
 			// The hints are as wide as the bar at most.
 			bubbleW: showBubble ? barW : d.barW,
 			stripW: inStrip ? Math.ceil(stripW) : 0,
+			hairH: showHair ? hairAbove(d.pillW) : 0,
 			key: `${app.settings?.eyes.size}:${app.layout.alignRight}:${app.layout.above}`,
 		};
 		const dims = d;
@@ -108,7 +116,7 @@
 			sent = { ...drawn, headH: headRoom };
 			void app.reportShape(dims, { ...drawn, headRoom });
 		};
-		if (sent && sent.headW === next.headW && sent.headH === next.headH && sent.bubbleH === next.bubbleH && sent.bubbleW === next.bubbleW && sent.stripW === next.stripW && sent.key === next.key) return;
+		if (sent && sent.headW === next.headW && sent.headH === next.headH && sent.bubbleH === next.bubbleH && sent.bubbleW === next.bubbleW && sent.stripW === next.stripW && sent.hairH === next.hairH && sent.key === next.key) return;
 		const same = sent !== null && sent.key === next.key;
 		// The strip's pills leave at once, so there is nothing to wait for there.
 		const shrinking = same && sent !== null && (next.headW < sent.headW || next.bubbleH < sent.bubbleH || next.bubbleW < sent.bubbleW);
@@ -170,6 +178,11 @@
 		style:--bar-w="{d.barW}px"
 	>
 		<Head {app} open={barOpen} height={headH} width={barW} />
+		{#if showHair}
+			<div class="hair-anchor" style:width="{d.pillW}px" style:height="{d.pillH}px">
+				<Hair kind={faceState.hair} pillW={d.pillW} light={THEMES[faceState.theme].light} />
+			</div>
+		{/if}
 
 		{#if inStrip}
 			<div class="strip" bind:offsetWidth={stripW}><Meta {app} look="pills" /></div>
@@ -267,6 +280,21 @@
 		right: 0;
 	}
 	.stage.above :global(.head) {
+		top: auto;
+		bottom: var(--strip);
+	}
+	/* The hair's box is the pill's: the hair sits on its top edge. */
+	.hair-anchor {
+		position: absolute;
+		top: var(--strip);
+		left: 0;
+		pointer-events: none;
+	}
+	.right .hair-anchor {
+		left: auto;
+		right: 0;
+	}
+	.above .hair-anchor {
 		top: auto;
 		bottom: var(--strip);
 	}

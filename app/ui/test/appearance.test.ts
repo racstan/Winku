@@ -22,7 +22,8 @@ import {
 	themeVars,
 } from "../src/lib/appearance.ts";
 import { defaultSettings } from "../src/lib/defaults.ts";
-import { HAIR_TOP, hairParts, lashParts } from "../src/lib/eyes/addons.ts";
+import { HAIR_VIEW, hairAbove, hairOverlap, hairShapes, lashParts, pillTopAt } from "../src/lib/eyes/addons.ts";
+import { SIZES, STRIP, shapesFor } from "../src/main/stage.ts";
 import { TINTS } from "../src/lib/eyes/look.ts";
 
 describe("resting tint", () => {
@@ -172,30 +173,53 @@ describe("add-ons (lashes and hair)", () => {
 			}
 		}
 	});
-	test("hair draws each style, none draws nothing, and it stays above the eyes and in the pill", () => {
-		const width = 140;
-		// The bangs' top arc: apex of M 12, control, 12.
-		const bang = hairParts("bangs", width).fills[0] ?? "";
-		const ctl = Number(/Q [\d.]+ (-?[\d.]+) /.exec(bang)?.[1]);
-		expect((12 + 2 * ctl + 12) / 4).toBeGreaterThanOrEqual(HAIR_TOP);
-		const empty = hairParts("none", width);
-		expect(empty.fills.length + empty.strokes.length + empty.circles.length).toBe(0);
+	test("hair sits on top of the pill: each style draws, none draws nothing, and it fits the room above", () => {
+		expect(hairShapes("none").fills.length).toBe(0);
 		for (const kind of ["tuft", "bangs", "bun"] as const) {
-			const h = hairParts(kind, width);
-			expect(h.fills.length + h.strokes.length + h.circles.length).toBeGreaterThan(0);
-			for (const c of h.circles) {
-				expect(c.cy - c.r).toBeGreaterThanOrEqual(HAIR_TOP);
-				expect(c.cy + c.r).toBeLessThanOrEqual(20);
-			}
-			for (const s of [...h.strokes.map((x) => x.d), ...h.fills]) {
-				expect(s).not.toContain("NaN");
-				const ys = (s.match(/-?\d+(\.\d+)?/g) ?? []).map(Number).filter((_, i) => i % 2 === 1);
-				for (const y of ys) {
-					// A quadratic's control point sits beyond the curve (the apex is halfway to it).
-					expect(y).toBeGreaterThanOrEqual(HAIR_TOP * 2);
-					expect(y).toBeLessThanOrEqual(25);
+			const h = hairShapes(kind);
+			expect(h.fills.length).toBeGreaterThan(0);
+			for (const d of h.fills) {
+				expect(d).not.toContain("NaN");
+				// Every point stays inside the hair box (the arc flags and radii are small numbers too).
+				for (const n of d.match(/-?\d+(\.\d+)?/g) ?? []) {
+					expect(Number(n)).toBeGreaterThanOrEqual(0);
+					expect(Number(n)).toBeLessThanOrEqual(HAIR_VIEW.w);
 				}
 			}
 		}
+		// The window keeps a strip above the pill; the hair must fit in it at every size.
+		for (const size of Object.values(SIZES)) {
+			expect(hairAbove(size.pillW)).toBeLessThanOrEqual(STRIP);
+			// It comes down onto the pill, but stops well short of the eyes.
+			const eyeTop = (size.pillH - (size.eye * 108) / 68) / 2;
+			expect(hairOverlap(size.pillW)).toBeLessThan(eyeTop);
+		}
+	});
+	test("the pill's top edge is flat in the middle and curves down at its ends", () => {
+		expect(pillTopAt(46)).toBe(HAIR_VIEW.top);
+		expect(pillTopAt(28)).toBe(HAIR_VIEW.top);
+		expect(pillTopAt(10)).toBeGreaterThan(pillTopAt(20));
+		expect(pillTopAt(10)).toBeCloseTo(pillTopAt(82), 6);
+		// The bangs' ends rest on the curve, not floating above it.
+		const bangs = hairShapes("bangs").fills[0] ?? "";
+		const [x, y] = (/^M ([\d.]+) ([\d.]+)/.exec(bangs) ?? []).slice(1).map(Number);
+		expect(Math.abs((y ?? 0) - pillTopAt(x ?? 0))).toBeLessThan(1);
+	});
+	test("the window clip makes room for the hair above the pill, on either side and either way up", () => {
+		const d = SIZES.small;
+		const hairH = hairAbove(d.pillW);
+		for (const alignRight of [false, true]) {
+			for (const above of [false, true]) {
+				const shapes = shapesFor(d, { alignRight, above, room: true }, { headW: d.pillW, headH: d.pillH, bubbleH: 0, hairH });
+				const head = shapes[0]!;
+				const hair = shapes[1]!;
+				expect(shapes).toHaveLength(2);
+				expect(hair.x).toBe(head.x);
+				expect(hair.w).toBe(d.pillW);
+				expect(hair.y).toBe(head.y - hairH);
+				expect(hair.y).toBeGreaterThanOrEqual(0);
+			}
+		}
+		expect(shapesFor(d, { alignRight: true, above: false, room: true }, { headW: d.pillW, headH: d.pillH, bubbleH: 0 })).toHaveLength(1);
 	});
 });

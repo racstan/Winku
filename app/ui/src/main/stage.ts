@@ -98,14 +98,21 @@ export interface Drawn {
 	headRoom?: number;
 	bubbleW?: number;
 	stripW?: number;
+	/** How far the hair rises above the pill, 0 when none (add-ons, Hair.svelte). */
+	hairH?: number;
 }
 
 /** The head (pill or open bar), the floating meter in the strip and the bubble, in stage
  * coordinates. A bar taller than the pill takes its extra height from the bubble's room. */
-export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, headRoom = headH, bubbleW = d.barW, stripW = 0 }: Drawn): Shape[] {
+export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, headRoom = headH, bubbleW = d.barW, stripW = 0, hairH = 0 }: Drawn): Shape[] {
 	const stage = stageSize(d);
 	const x = (w: number) => (layout.alignRight ? stage.w - w : 0);
 	const shapes: Shape[] = [{ x: x(headW), y: layout.above ? stage.h - STRIP - headRoom : STRIP, w: headW, h: headRoom, r: d.pillH / 2 }];
+	// The hair, on top of the pill: room above the head's top edge, over the pill's end.
+	if (hairH > 0) {
+		const top = layout.above ? stage.h - STRIP - headRoom : STRIP;
+		shapes.push({ x: x(d.pillW), y: top - hairH, w: d.pillW, h: hairH + 2, r: 0 });
+	}
 	if (stripW > 0) shapes.push({ x: x(stripW), y: layout.above ? stage.h - CHIP_H : 0, w: stripW, h: CHIP_H, r: CHIP_H / 2 });
 	if (bubbleH <= 0) return shapes;
 	const h = Math.min(Math.ceil(bubbleH), stage.h - STRIP - headH - GAP);
