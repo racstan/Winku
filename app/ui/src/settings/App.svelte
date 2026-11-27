@@ -1280,7 +1280,7 @@
 									<span class="desc">No results.</span>
 								{:else}
 									<ol class="search-hits">
-										{#each searchTestResult.results as hit (hit.url)}
+										{#each searchTestResult.results as hit, i (i)}
 											<li><span class="title">{hit.title || hit.url}</span><span class="desc mono">{hit.url}</span></li>
 										{/each}
 									</ol>

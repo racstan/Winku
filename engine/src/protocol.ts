@@ -466,9 +466,9 @@ export type Command =
 	| { type: "extension_install"; id: string; source: string }
 	/** Remove a provider extension by package name. Fails while the configured provider comes from it. */
 	| { type: "extension_remove"; id: string; name: string }
-	/** Result data: ModelInfo[]. For custom providers the engine calls GET {baseUrl}/models. */
 	/** Run the configured web search once. Result data: { results: SearchResult[] } (the first 3). */
 	| { type: "search_test"; id: string; query: string }
+	/** Result data: ModelInfo[]. For custom providers the engine calls GET {baseUrl}/models. */
 	| { type: "list_models"; id: string; provider: ProviderConfig; apiKey?: string }
 	/** Sends a tiny request (and a tiny image, to detect image support).
 	 *  Result data: { ok: boolean; supportsImages: boolean; error?: string; errorKind?: ErrorKind }. */
