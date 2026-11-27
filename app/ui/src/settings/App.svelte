@@ -108,6 +108,7 @@
 	let searchSaving: Promise<unknown> = Promise.resolve();
 	let newApp = $state("");
 	let confirmForget = $state(false);
+	let confirmReset: "page" | "all" | null = $state(null);
 	let forgetResult: string | null = $state(null);
 	let altGr = $state<AltGrReport | null>(null);
 	let tasks: TaskInfo[] = $state([]);
@@ -985,7 +986,14 @@
 		return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString([], { weekday: "short" })} ${time}`;
 	}
 
+	async function resetSettings(scope: string) {
+		confirmReset = null;
+		clearTimeout(saveTimer); // a pending edit must not undo the reset
+		settings = await shell.settingsReset(scope);
+	}
+
 	function go(id: string) {
+		confirmReset = null;
 		page = id;
 		history.replaceState(null, "", `#${id}`);
 		content?.scrollTo(0, 0);
@@ -1910,6 +1918,10 @@
 						<div class="label"><span class="desc">Battery saver keeps the pill still while the bar is hidden, whatever is switched on here.</span></div>
 						<button type="button" class="btn" onclick={() => save({ eyes: { ...settings!.eyes, motion: defaultMotion() } })}>Reset motion</button>
 					</div>
+					<div class="row">
+						<div class="label"><span class="title">Pill position</span><span class="desc">Move the pill back to where it starts on a fresh install.</span></div>
+						<button type="button" class="btn" onclick={() => void shell.pillResetPosition()}>Reset pill position</button>
+					</div>
 				</div>
 			{:else if page === "schedules"}
 				{#if tasks.length === 0}
@@ -1970,6 +1982,37 @@
 							<button type="button" class="btn" onclick={() => shell.openExternal("https://github.com/racstan/Winku/issues/new/choose")}>Report a problem</button>
 						</div>
 					</div>
+				</div>
+			{/if}
+			{#if page !== "schedules"}
+				<h3>Reset</h3>
+				<div class="group">
+					<div class="row" class:confirm={confirmReset === "page"}>
+						{#if confirmReset === "page"}
+							<div class="label"><span class="title bad">Reset this page?</span><span class="desc">Everything on this page goes back to its default.</span></div>
+							<div class="inline end">
+								<button type="button" class="btn" onclick={() => (confirmReset = null)}>Cancel</button>
+								<button type="button" class="btn danger" onclick={() => resetSettings(page)}>Yes</button>
+							</div>
+						{:else}
+							<div class="label"><span class="title">Reset this page</span><span class="desc">Put the settings on this page back to their defaults.</span></div>
+							<button type="button" class="btn" onclick={() => (confirmReset = "page")}>Reset this page</button>
+						{/if}
+					</div>
+					{#if page === "app"}
+						<div class="row" class:confirm={confirmReset === "all"}>
+							{#if confirmReset === "all"}
+								<div class="label"><span class="title bad">Reset all settings?</span><span class="desc">Kept: your keys, provider and models, memory, History, voice models and scheduled tasks. Everything else goes back to its default.</span></div>
+								<div class="inline end">
+									<button type="button" class="btn" onclick={() => (confirmReset = null)}>Cancel</button>
+									<button type="button" class="btn danger" onclick={() => resetSettings("all")}>Yes</button>
+								</div>
+							{:else}
+								<div class="label"><span class="title">Reset all settings</span><span class="desc">Keeps your keys, provider and models, memory, History, voice models and scheduled tasks.</span></div>
+								<button type="button" class="btn" onclick={() => (confirmReset = "all")}>Reset all settings</button>
+							{/if}
+						</div>
+					{/if}
 				</div>
 			{/if}
 		{/if}
