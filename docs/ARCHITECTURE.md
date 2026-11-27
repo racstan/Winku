@@ -45,6 +45,7 @@ Defined in [`engine/src/protocol.ts`](../engine/src/protocol.ts), which is the s
 | `pill_reset_position` | → `Settings`. Clears `eyes.positions` and moves the pill to its fresh-install position. | 2 |
 | `secret_set` | `{ apiKey, account? }` → `()`. `account` is `"api-key"` (default, the provider key), `"search-api-key"` (Brave Search) or `"search-key-tavily"`, `"search-key-exa"`, `"search-key-serper"`. Stored in Credential Manager, then `configure` is re-sent. | 2, 6 |
 | `search_test` | `{ query }` → `{ results: { title, url, snippet }[] }` (the first 3) or rejects with the reason. Forwards `search_test` to the engine, which runs the saved provider (Settings > Tools > Web search > Test search). | 7 |
+| `local_servers` | via `engine_call` `{ type: "local_servers" }` → `LocalServer[]` (`{ name, baseUrl, running, models, downloadUrl }`). The engine asks each server in `LOCAL_SERVERS` (Ollama `:11434`, LM Studio `:1234`; `protocol.ts`) for `{baseUrl}/models` at once with a 1.5 s timeout; no answer, a timeout or a non-2xx is `running: false`, never an error. Sent only when Settings > Model opens and on Refresh. | 7 |
 | `secret_clear` | `{ account? }` → `()` | 2, 6 |
 | `secret_present` | `{ account? }` → `boolean` | 2, 6 |
 | `window_mode` | `{ mode: "pill" \| "bar" \| "transcript" }` → `()` (focus and visibility only) | 2 |

@@ -5,7 +5,7 @@ import { readLines, send } from "./io.ts";
 import { ShellRequests } from "./requests.ts";
 import type { Command, InboundMessage } from "./protocol.ts";
 import { extensionOf, installExtension, listExtensions, removeExtension } from "./extensions.ts";
-import { builtInProviderIds, errorOf, listModels, listProviders, testConnection } from "./runtime.ts";
+import { builtInProviderIds, errorOf, listModels, listProviders, localServers, testConnection } from "./runtime.ts";
 
 const startedAt = performance.now();
 const requests = new ShellRequests(send);
@@ -120,6 +120,8 @@ async function handle(message: Command): Promise<unknown> {
 			return engine.searchTest(message.query);
 		case "list_models":
 			return listModels(message.provider, message.apiKey);
+		case "local_servers":
+			return localServers();
 		case "test_connection":
 			return testConnection(
 				message.provider,
