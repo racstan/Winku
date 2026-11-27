@@ -41,6 +41,8 @@ Defined in [`engine/src/protocol.ts`](../engine/src/protocol.ts), which is the s
 | `engine_respond` | `{ response: Response }` → `()` (answers a `permission` or `visual_show` Request) | 6 |
 | `settings_get` | `()` → `Settings` | 2 |
 | `settings_set` | `{ settings: Settings }` → `Settings`. Saves, re-registers hotkeys, sends `configure` if anything the engine uses changed. | 2 |
+| `settings_reset` | `{ scope: string }` → `Settings`. `scope` is a Settings page (`model`, `conversation`, `tools`, `speech`, `memory`, `actions`, `keys`, `eyes`, `app`) or `all`; resets it to defaults (provider and model ids always kept; `eyes` keeps pill positions; unknown fields kept), then does what `settings_set` does. Unknown scope rejects. | 2 |
+| `pill_reset_position` | → `Settings`. Clears `eyes.positions` and moves the pill to its fresh-install position. | 2 |
 | `secret_set` | `{ apiKey, account? }` → `()`. `account` is `"api-key"` (default, the provider key), `"search-api-key"` (Brave Search) or `"search-key-tavily"`, `"search-key-exa"`, `"search-key-serper"`. Stored in Credential Manager, then `configure` is re-sent. | 2, 6 |
 | `search_test` | `{ query }` → `{ results: { title, url, snippet }[] }` (the first 3) or rejects with the reason. Forwards `search_test` to the engine, which runs the saved provider (Settings > Tools > Web search > Test search). | 7 |
 | `secret_clear` | `{ account? }` → `()` | 2, 6 |

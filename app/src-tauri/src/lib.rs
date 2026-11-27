@@ -113,6 +113,8 @@ pub fn run() {
             commands::search_test,
             commands::settings_get,
             commands::settings_set,
+            commands::settings_reset,
+            commands::pill_reset_position,
             commands::eyes_awake,
             commands::secret_set,
             commands::secret_clear,
