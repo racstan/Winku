@@ -749,12 +749,7 @@ fn upgrade_search(
     brave_key_saved: impl FnOnce() -> bool,
 ) {
     if !has_search {
-        settings.search.provider = if brave_key_saved() {
-            "brave"
-        } else {
-            "off"
-        }
-        .into();
+        settings.search.provider = if brave_key_saved() { "brave" } else { "off" }.into();
     }
 }
 
@@ -787,7 +782,8 @@ pub fn hotkeys_changed(old: &Settings, new: &Settings) -> bool {
 /// Quick actions think "off" by default (SPEC §10), Main "medium".
 const QUICK_THINKING: &str = "off";
 
-/// Scopes `reset` accepts: the Settings pages, and `all`.
+/// Scopes `reset` accepts: the Settings pages, and `all`. Only the tests walk this list.
+#[cfg(test)]
 pub const RESET_SCOPES: [&str; 10] = [
     "model",
     "conversation",
