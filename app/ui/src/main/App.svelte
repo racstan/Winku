@@ -9,14 +9,15 @@
 	import Attachments from "./Attachments.svelte";
 	import Connect from "./Connect.svelte";
 	import Head from "./Head.svelte";
+	import FaceParts from "../lib/eyes/FaceParts.svelte";
 	import Hair from "../lib/eyes/Hair.svelte";
-	import { hairAbove } from "../lib/eyes/addons.ts";
-	import { THEMES } from "../lib/appearance.ts";
+	import { beardBelow, hairAbove } from "../lib/eyes/addons.ts";
+	import { partColours } from "../lib/appearance.ts";
 	import { faceState } from "../lib/appearance.svelte.ts";
 	import Meta from "./Meta.svelte";
 	import HotkeyHints from "./HotkeyHints.svelte";
 	import ReplyBubble from "./ReplyBubble.svelte";
-	import { AUTO_FOLD_MS, barWidth, GAP, headHeight, STRIP, stageSize, wideReasons } from "./stage.ts";
+	import { AUTO_FOLD_MS, barWidth, GAP, headHeight, STRIP, stageSize, stripFor, wideReasons } from "./stage.ts";
 	import { MainState } from "./state.svelte.ts";
 	import TranscriptList from "./TranscriptList.svelte";
 	import Visual from "./Visual.svelte";
@@ -28,7 +29,11 @@
 	const framed = !("__TAURI_INTERNALS__" in window);
 
 	const d = $derived(app.dims);
-	const stage = $derived(stageSize(d));
+	// Hair (Settings > Appearance) may rise well above the pill: while it is on, the strip above
+	// the pill grows to hold it, drawn or not, so showing and hiding it never moves the window.
+	const hairRoom = $derived(faceState.hair !== "none" ? hairAbove(d.pillW) : 0);
+	const strip = $derived(stripFor(app.layout, hairRoom));
+	const stage = $derived(stageSize(d, strip));
 	const open = $derived(app.mode !== "pill");
 	const transcript = $derived(app.mode === "transcript");
 	/** A visual opened larger, in the transcript-height bubble. */
@@ -36,7 +41,7 @@
 	// While talking over the resting pill the bar is drawn open, though the window stays a pill.
 	const barOpen = $derived(open || app.peek);
 	// A long message makes the bar taller; the bubble gives up that much room.
-	const headH = $derived(barOpen ? Math.min(headHeight(d, app.inputH), stage.h - STRIP - GAP - 120) : d.pillH);
+	const headH = $derived(barOpen ? Math.min(headHeight(d, app.inputH), stage.h - strip - GAP - 120) : d.pillH);
 	const bubbleMax = $derived(d.bubbleMax - (headH - d.pillH));
 	const showReply = $derived(app.reply !== null && (open || app.bubbleOpen));
 	const showHints = $derived(app.hotkeyHints && app.settings !== null);
@@ -57,6 +62,9 @@
 	// Hair (an add-on) sits on top of the pill, outside it. Only while the head is pill-high, and
 	// not where the strip's pills or a bubble above the pill would be.
 	const showHair = $derived(faceState.hair !== "none" && headH <= d.pillH && !inStrip && !(above && showBubble));
+	// The mustache and beard sit on the pill's end while the head is pill-high.
+	const showFace = $derived((faceState.mustache !== "none" || faceState.beard !== "none") && headH <= d.pillH);
+	const colours = $derived(partColours(faceState, faceState.theme));
 	// Scrolled back through the conversation over the reply bubble: the bar and bubble widen to
 	// read it, and narrow again back at the end.
 	let browsing = $state(false);
@@ -96,7 +104,7 @@
 	let hintH = $state(0);
 	// A hovered selection unrolls over the reply, and past it when the reply is short or gone.
 	let peekH = $state(0);
-	type Drawn = { headW: number; headH: number; bubbleH: number; bubbleW: number; stripW: number; hairH: number; key: string };
+	type Drawn = { headW: number; headH: number; bubbleH: number; bubbleW: number; stripW: number; hairH: number; hairRoom: number; beardH: number; key: string };
 	let sent: Drawn | null = null;
 	let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
@@ -108,7 +116,9 @@
 			bubbleW: showBubble ? barW : d.barW,
 			stripW: inStrip ? Math.ceil(stripW) : 0,
 			hairH: showHair ? hairAbove(d.pillW) : 0,
-			key: `${app.settings?.eyes.size}:${app.layout.alignRight}:${app.layout.above}`,
+			hairRoom,
+			beardH: showFace && faceState.beard !== "none" ? beardBelow(d.pillW) : 0,
+			key: `${app.settings?.eyes.size}:${app.layout.alignRight}:${app.layout.above}:${hairRoom}`,
 		};
 		const dims = d;
 		clearTimeout(shrinkTimer);
@@ -116,7 +126,7 @@
 			sent = { ...drawn, headH: headRoom };
 			void app.reportShape(dims, { ...drawn, headRoom });
 		};
-		if (sent && sent.headW === next.headW && sent.headH === next.headH && sent.bubbleH === next.bubbleH && sent.bubbleW === next.bubbleW && sent.stripW === next.stripW && sent.hairH === next.hairH && sent.key === next.key) return;
+		if (sent && sent.headW === next.headW && sent.headH === next.headH && sent.bubbleH === next.bubbleH && sent.bubbleW === next.bubbleW && sent.stripW === next.stripW && sent.hairH === next.hairH && sent.beardH === next.beardH && sent.key === next.key) return;
 		const same = sent !== null && sent.key === next.key;
 		// The strip's pills leave at once, so there is nothing to wait for there.
 		const shrinking = same && sent !== null && (next.headW < sent.headW || next.bubbleH < sent.bubbleH || next.bubbleW < sent.bubbleW);
@@ -172,15 +182,21 @@
 		class:above
 		style:width="{stage.w}px"
 		style:height="{stage.h}px"
-		style:--strip="{STRIP}px"
-		style:--gap="{STRIP + headH + GAP}px"
+		style:--strip="{strip}px"
+		style:--chips="{strip - STRIP}px"
+		style:--gap="{strip + headH + GAP}px"
 		style:--bubble-max="{bubbleMax}px"
 		style:--bar-w="{d.barW}px"
 	>
 		<Head {app} open={barOpen} height={headH} width={barW} />
 		{#if showHair}
 			<div class="hair-anchor" style:width="{d.pillW}px" style:height="{d.pillH}px">
-				<Hair kind={faceState.hair} pillW={d.pillW} light={THEMES[faceState.theme].light} />
+				<Hair kind={faceState.hair} pillW={d.pillW} colour={colours.hair} />
+			</div>
+		{/if}
+		{#if showFace}
+			<div class="hair-anchor" style:width="{d.pillW}px" style:height="{d.pillH}px">
+				<FaceParts mustache={faceState.mustache} beard={faceState.beard} pillW={d.pillW} pillH={d.pillH} mustacheColour={colours.mustache} beardColour={colours.beard} />
 			</div>
 		{/if}
 
@@ -302,7 +318,7 @@
 	   screen). */
 	.strip {
 		position: absolute;
-		top: 0;
+		top: var(--chips);
 		left: 0;
 	}
 	.right .strip {

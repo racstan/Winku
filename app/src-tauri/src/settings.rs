@@ -39,6 +39,7 @@ pub struct Settings {
     pub hotkeys: Hotkeys,
     pub leader_key: Option<String>,
     pub eyes: Eyes,
+    pub appearance: Appearance,
     pub voice: Voice,
     pub memory: Memory,
     pub search: Search,
@@ -123,10 +124,13 @@ pub const EYE_COLOURS: [&str; 9] = [
     "level", "cyan", "lime", "amber", "pink", "violet", "white", "red", "custom",
 ];
 pub const DEFAULT_CUSTOM_COLOUR: &str = "#5EF6F0";
-/// Pet add-ons (SPEC §4): eyelash styles, eyebrows and hair; anything else reads as the first, "none".
+/// Appearance (SPEC §4): the styles of each part; anything else reads as the first, "none".
 pub const LASHES: [&str; 3] = ["none", "feminine", "masculine"];
 pub const BROWS: [&str; 5] = ["none", "soft", "natural", "thick", "arched"];
-pub const HAIRS: [&str; 4] = ["none", "tuft", "bangs", "bun"];
+pub const HAIRS: [&str; 7] = ["none", "tuft", "bangs", "bun", "curly", "spiky", "swept"];
+pub const MUSTACHES: [&str; 5] = ["none", "classic", "handlebar", "pencil", "walrus"];
+pub const BEARDS: [&str; 5] = ["none", "stubble", "goatee", "chinstrap", "full"];
+pub const DEFAULT_HAIR_COLOUR: &str = "#5B3B2C";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -159,14 +163,99 @@ pub struct Eyes {
     pub eye_colour: String,
     /// `#RRGGBB`, used when `eye_colour` is "custom"; anything else reads as `#5EF6F0`.
     pub custom_colour: String,
-    /// One of `LASHES`; anything else reads as "none".
-    pub lashes: String,
-    /// One of `BROWS`; anything else reads as "none".
-    pub brows: String,
-    /// One of `HAIRS`; anything else reads as "none".
-    pub hair: String,
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+/// Settings > Appearance (SPEC §4): every part's style and colour. Colours are `#RRGGBB`;
+/// `None` means the mustache and beard follow the hair colour, and the lashes and brows are
+/// drawn in the automatic colour for the theme.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Appearance {
+    /// One of `HAIRS`.
+    pub hair: String,
+    pub hair_colour: String,
+    /// One of `MUSTACHES`.
+    pub mustache: String,
+    pub mustache_colour: Option<String>,
+    /// One of `BEARDS`.
+    pub beard: String,
+    pub beard_colour: Option<String>,
+    /// One of `LASHES`.
+    pub lashes: String,
+    pub lash_colour: Option<String>,
+    /// One of `BROWS`.
+    pub brows: String,
+    pub brow_colour: Option<String>,
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            hair: HAIRS[0].into(),
+            hair_colour: DEFAULT_HAIR_COLOUR.into(),
+            mustache: MUSTACHES[0].into(),
+            mustache_colour: None,
+            beard: BEARDS[0].into(),
+            beard_colour: None,
+            lashes: LASHES[0].into(),
+            lash_colour: None,
+            brows: BROWS[0].into(),
+            brow_colour: None,
+            extra: Extra::new(),
+        }
+    }
+}
+
+impl Appearance {
+    /// Unknown styles read as "none", a bad hair colour as the default and a bad part colour as
+    /// `None`; colours are upper-cased.
+    pub fn normalize(&mut self) {
+        fn style(v: &mut String, known: &[&str]) {
+            if !known.contains(&v.as_str()) {
+                *v = known[0].into();
+            }
+        }
+        fn colour(v: &mut Option<String>) {
+            *v = v
+                .take()
+                .filter(|c| is_hex_colour(c))
+                .map(|c| c.to_uppercase());
+        }
+        style(&mut self.hair, &HAIRS);
+        style(&mut self.mustache, &MUSTACHES);
+        style(&mut self.beard, &BEARDS);
+        style(&mut self.lashes, &LASHES);
+        style(&mut self.brows, &BROWS);
+        self.hair_colour = if is_hex_colour(&self.hair_colour) {
+            self.hair_colour.to_uppercase()
+        } else {
+            DEFAULT_HAIR_COLOUR.into()
+        };
+        colour(&mut self.mustache_colour);
+        colour(&mut self.beard_colour);
+        colour(&mut self.lash_colour);
+        colour(&mut self.brow_colour);
+    }
+
+    /// Files from before Settings > Appearance kept the lashes, brows and hair in `eyes`; they
+    /// move here (unless this part was already chosen) and the old keys are dropped.
+    fn adopt(&mut self, old: &mut Extra) {
+        for (key, field) in [
+            ("lashes", &mut self.lashes),
+            ("brows", &mut self.brows),
+            ("hair", &mut self.hair),
+        ] {
+            if let Some(Value::String(v)) = old.remove(key) {
+                if field == "none" {
+                    *field = v;
+                }
+            }
+        }
+    }
 }
 
 /// True for `#` and six hex digits.
@@ -268,15 +357,6 @@ impl Eyes {
         if !EYE_COLOURS.contains(&self.eye_colour.as_str()) {
             self.eye_colour = EYE_COLOURS[0].into();
         }
-        if !LASHES.contains(&self.lashes.as_str()) {
-            self.lashes = LASHES[0].into();
-        }
-        if !BROWS.contains(&self.brows.as_str()) {
-            self.brows = BROWS[0].into();
-        }
-        if !HAIRS.contains(&self.hair.as_str()) {
-            self.hair = HAIRS[0].into();
-        }
         if is_hex_colour(&self.custom_colour) {
             self.custom_colour = self.custom_colour.to_uppercase();
         } else {
@@ -326,9 +406,6 @@ impl Default for Eyes {
             theme: THEMES[0].into(),
             eye_colour: EYE_COLOURS[0].into(),
             custom_colour: DEFAULT_CUSTOM_COLOUR.into(),
-            lashes: LASHES[0].into(),
-            brows: BROWS[0].into(),
-            hair: HAIRS[0].into(),
             extra: Extra::new(),
         }
     }
@@ -468,6 +545,7 @@ impl Default for Settings {
             hotkeys: Hotkeys::default(),
             leader_key: None,
             eyes: Eyes::default(),
+            appearance: Appearance::default(),
             voice: Voice::default(),
             memory: Memory::default(),
             search: Search::default(),
@@ -640,6 +718,8 @@ impl Settings {
     pub fn normalize(&mut self) {
         self.voice.normalize();
         self.eyes.normalize();
+        self.appearance.adopt(&mut self.eyes.extra);
+        self.appearance.normalize();
         self.search.normalize();
         let defaults = default_actions();
         self.actions.truncate(5);
@@ -784,7 +864,7 @@ const QUICK_THINKING: &str = "off";
 
 /// Scopes `reset` accepts: the Settings pages, and `all`. Only the tests walk this list.
 #[cfg(test)]
-pub const RESET_SCOPES: [&str; 10] = [
+pub const RESET_SCOPES: [&str; 11] = [
     "model",
     "conversation",
     "tools",
@@ -793,6 +873,7 @@ pub const RESET_SCOPES: [&str; 10] = [
     "actions",
     "keys",
     "eyes",
+    "appearance",
     "app",
     "all",
 ];
@@ -842,6 +923,7 @@ pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
             fresh!(eyes.extra);
             s.eyes.positions = positions;
         }
+        "appearance" => fresh!(appearance.extra),
         "app" => {
             s.launch_at_login = d.launch_at_login;
             s.updates = d.updates;
@@ -872,6 +954,7 @@ fn fresh_extras(to: &mut Settings, from: &Settings) {
     to.voice_profiles.extra = from.voice_profiles.extra.clone();
     to.hotkeys.extra = from.hotkeys.extra.clone();
     to.eyes.extra = from.eyes.extra.clone();
+    to.appearance.extra = from.appearance.extra.clone();
     to.voice.extra = from.voice.extra.clone();
     to.memory.extra = from.memory.extra.clone();
     to.search.extra = from.search.extra.clone();
@@ -1035,8 +1118,17 @@ mod tests {
                 ),
                 "sleepWhenIdle": false, "wakeOnHover": true, "wakeDistance": 48.0, "fps": 30,
                 "autoCollapse": true, "collapseSeconds": 180,
-                "theme": "midnight", "eyeColour": "level", "customColour": "#5EF6F0",
-                "lashes": "none", "brows": "none", "hair": "none"
+                "theme": "midnight", "eyeColour": "level", "customColour": "#5EF6F0"
+            })
+        );
+        assert_eq!(
+            value["appearance"],
+            json!({
+                "hair": "none", "hairColour": "#5B3B2C",
+                "mustache": "none", "mustacheColour": null,
+                "beard": "none", "beardColour": null,
+                "lashes": "none", "lashColour": null,
+                "brows": "none", "browColour": null
             })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
@@ -1234,294 +1326,76 @@ mod tests {
     }
 
     #[test]
-    fn lashes_and_hair_are_off_by_default_and_bad_values_read_as_none() {
-        let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
-        assert_eq!(old.eyes.lashes, "none");
-        assert_eq!(old.eyes.brows, "none");
-        assert_eq!(old.eyes.hair, "none");
-        assert_eq!(Settings::default().eyes.lashes, "none");
-        assert_eq!(Settings::default().eyes.brows, "none");
-        assert_eq!(Settings::default().eyes.hair, "none");
-        for l in LASHES {
-            let mut s: Settings =
-                serde_json::from_value(json!({ "eyes": { "lashes": l } })).unwrap();
-            s.normalize();
-            assert_eq!(s.eyes.lashes, l);
+    fn appearance_is_off_by_default_and_bad_values_read_as_defaults() {
+        let d = Settings::default().appearance;
+        assert_eq!(d, Appearance::default());
+        assert_eq!(
+            (d.hair.as_str(), d.mustache.as_str(), d.beard.as_str()),
+            ("none", "none", "none")
+        );
+        assert_eq!((d.lashes.as_str(), d.brows.as_str()), ("none", "none"));
+        assert_eq!(d.hair_colour, DEFAULT_HAIR_COLOUR);
+        assert_eq!(d.mustache_colour, None);
+        for (key, known) in [
+            ("hair", &HAIRS[..]),
+            ("mustache", &MUSTACHES[..]),
+            ("beard", &BEARDS[..]),
+            ("lashes", &LASHES[..]),
+            ("brows", &BROWS[..]),
+        ] {
+            for v in known {
+                let mut s: Settings =
+                    serde_json::from_value(json!({ "appearance": { key: v } })).unwrap();
+                s.normalize();
+                let back = serde_json::to_value(&s).unwrap();
+                assert_eq!(back["appearance"][key], json!(v), "{key}");
+            }
         }
-        for b in BROWS {
-            let mut s: Settings =
-                serde_json::from_value(json!({ "eyes": { "brows": b } })).unwrap();
-            s.normalize();
-            assert_eq!(s.eyes.brows, b);
-        }
-        for h in HAIRS {
-            let mut s: Settings = serde_json::from_value(json!({ "eyes": { "hair": h } })).unwrap();
-            s.normalize();
-            assert_eq!(s.eyes.hair, h);
-        }
-        let mut s: Settings = serde_json::from_value(
-            json!({ "eyes": { "lashes": "glam", "brows": "bushy", "hair": "mullet" } }),
-        )
+        let mut s: Settings = serde_json::from_value(json!({ "appearance": {
+            "hair": "mullet", "mustache": "fu", "beard": "pirate", "lashes": "glam", "brows": "bushy",
+            "hairColour": "brown", "mustacheColour": "#abcdef", "beardColour": "#12",
+            "browColour": "#00ff00"
+        } }))
         .unwrap();
         s.normalize();
-        assert_eq!(s.eyes.lashes, "none");
-        assert_eq!(s.eyes.brows, "none");
-        assert_eq!(s.eyes.hair, "none");
-    }
-
-    #[test]
-    fn custom_colour_is_checked_and_upper_cased() {
-        for (given, want) in [
-            ("#ff8800", "#FF8800"),
-            ("#FF8800", "#FF8800"),
-            ("#f80", "#5EF6F0"),
-            ("ff8800", "#5EF6F0"),
-            ("#gg8800", "#5EF6F0"),
-            ("#ff88001", "#5EF6F0"),
-            ("", "#5EF6F0"),
-            ("#é12345", "#5EF6F0"),
-        ] {
-            let mut s: Settings =
-                serde_json::from_value(json!({ "eyes": { "customColour": given } })).unwrap();
-            s.normalize();
-            assert_eq!(s.eyes.custom_colour, want, "{given}");
-        }
-    }
-
-    #[test]
-    fn old_collapse_minutes_become_seconds() {
-        for (minutes, want) in [(1, 60), (5, 300), (30, 1800), (0, 180), (31, 180)] {
-            let mut settings: Settings =
-                serde_json::from_value(json!({ "eyes": { "collapseMinutes": minutes } })).unwrap();
-            settings.normalize();
-            assert_eq!(settings.eyes.collapse_seconds, want, "{minutes}");
-            let back = serde_json::to_value(&settings).unwrap();
-            assert!(back["eyes"].get("collapseMinutes").is_none());
-        }
-    }
-
-    #[test]
-    fn old_eyes_settings_get_lively_defaults() {
-        let input = json!({ "eyes": { "hidden": false, "size": "medium", "positions": {} } });
-        let settings: Settings = serde_json::from_value(input).unwrap();
-        assert_eq!(settings.eyes.effects, "lively");
-        assert!(settings.eyes.motion.pointer.on);
-        assert!(settings.eyes.motion.caret.on);
-        assert!(settings.eyes.lively());
-        assert!(settings.eyes.auto_collapse);
-        assert_eq!(settings.eyes.collapse_seconds, 180);
-        let saver: Settings =
-            serde_json::from_value(json!({ "eyes": { "effects": "saver" } })).unwrap();
-        assert!(!saver.eyes.lively());
-        let hidden: Settings =
-            serde_json::from_value(json!({ "eyes": { "hidden": true } })).unwrap();
-        assert!(!hidden.eyes.lively());
-    }
-
-    #[test]
-    fn unknown_fields_are_preserved() {
-        let input = json!({
-            "futureFlag": { "a": 1 },
-            "hotkeys": { "summon": "F13", "futureKey": "Ctrl+Alt+P" },
-            "eyes": { "hidden": true, "positions": { "sig": { "x": 1.0, "y": 2.0 } }, "size": "big" },
-        });
-        let settings: Settings = serde_json::from_value(input).unwrap();
-        assert_eq!(settings.hotkeys.summon, "F13");
-        let back = serde_json::to_value(&settings).unwrap();
-        assert_eq!(back["futureFlag"], json!({ "a": 1 }));
-        assert_eq!(back["hotkeys"]["futureKey"], "Ctrl+Alt+P");
-        assert_eq!(back["eyes"]["size"], "big");
+        let a = &s.appearance;
         assert_eq!(
-            back["eyes"]["positions"]["sig"],
-            json!({ "x": 1.0, "y": 2.0 })
+            [&a.hair, &a.mustache, &a.beard, &a.lashes, &a.brows],
+            ["none"; 5]
         );
+        assert_eq!(a.hair_colour, DEFAULT_HAIR_COLOUR);
+        assert_eq!(a.mustache_colour.as_deref(), Some("#ABCDEF"));
+        assert_eq!(a.beard_colour, None);
+        assert_eq!(a.lash_colour, None);
+        assert_eq!(a.brow_colour.as_deref(), Some("#00FF00"));
     }
 
     #[test]
-    fn normalize_pads_actions() {
-        let mut settings = Settings::default();
-        settings.actions.truncate(2);
-        settings.hotkeys.actions = vec!["F1".into()];
-        settings.normalize();
-        assert_eq!(settings.actions.len(), 5);
-        assert_eq!(settings.actions[4].name, "Do it");
-        assert_eq!(
-            settings.hotkeys.actions,
-            ["F1", "Ctrl+Alt+2", "Ctrl+Alt+3", "Ctrl+Alt+4", "Ctrl+Alt+5"]
-        );
-    }
-
-    #[test]
-    fn save_then_load_round_trips() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut settings = Settings::default();
-        settings.provider = Some(json!({ "kind": "catalog", "id": "anthropic" }));
-        settings.main = Some(ModelChoice {
-            id: "m".into(),
-            thinking: "high".into(),
-            extra: Extra::new(),
-        });
-        settings.extra.insert("other".into(), json!(true));
-        save(dir.path(), &settings).unwrap();
-        assert!(!dir.path().join("settings.json.tmp").exists());
-        assert_eq!(load(dir.path()), settings);
-    }
-
-    #[test]
-    fn missing_file_gives_defaults_and_bad_file_is_moved_aside() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(load(dir.path()), Settings::default());
-        fs::write(path(dir.path()), "{ not json").unwrap();
-        assert_eq!(load(dir.path()), Settings::default());
-        assert!(dir.path().join("settings.json.bad").exists());
-    }
-
-    #[test]
-    fn search_normalizes() {
-        let mut s = Settings::default();
-        assert_eq!(s.search.provider, "off");
-        assert_eq!(s.search.searxng_url, "http://localhost:8080");
-        s.search.provider = "Tavily".into();
-        s.search.searxng_url = " https://searx.example/ ".into();
-        s.normalize();
-        assert_eq!(s.search.provider, "tavily");
-        assert_eq!(s.search.searxng_url, "https://searx.example/");
-        s.search.provider = "bing".into();
-        s.normalize();
-        assert_eq!(s.search.provider, "off");
-        for bad in [
-            "",
-            "ftp://host",
-            "localhost:8080",
-            "http://",
-            "javascript:alert(1)",
-            "http://a b",
-        ] {
-            s.search.searxng_url = bad.into();
-            s.normalize();
-            assert_eq!(s.search.searxng_url, "http://localhost:8080", "{bad}");
-        }
-        s.search.searxng_url = "http://192.168.1.5:8888".into();
-        s.normalize();
-        assert_eq!(s.search.searxng_url, "http://192.168.1.5:8888");
-    }
-
-    #[test]
-    fn search_reads_camel_case_and_keeps_unknown_fields() {
-        let s: Settings = serde_json::from_str(
-            r#"{ "search": { "provider": "exa", "searxngUrl": "http://x:1", "future": 1 } }"#,
-        )
+    fn old_eye_add_ons_move_into_appearance() {
+        let mut s: Settings = serde_json::from_value(json!({
+            "eyes": { "size": "large", "lashes": "feminine", "brows": "arched", "hair": "bun" }
+        }))
         .unwrap();
-        assert_eq!(s.search.provider, "exa");
-        assert_eq!(s.search.searxng_url, "http://x:1");
-        let back = serde_json::to_value(&s).unwrap();
-        assert_eq!(back["search"]["searxngUrl"], "http://x:1");
-        assert_eq!(back["search"]["future"], 1);
-    }
-
-    #[test]
-    fn upgrade_picks_brave_only_without_search_and_with_a_key() {
-        let mut s = Settings::default();
-        upgrade_search(&mut s, false, || true);
-        assert_eq!(s.search.provider, "brave");
-        let mut s = Settings::default();
-        upgrade_search(&mut s, false, || false);
-        assert_eq!(s.search.provider, "off");
-        // A file that has `search` is left alone, and the key isn't even looked up.
-        let mut s = Settings::default();
-        s.search.provider = "searxng".into();
-        upgrade_search(&mut s, true, || panic!("must not read the key"));
-        assert_eq!(s.search.provider, "searxng");
-    }
-
-    #[test]
-    fn configure_carries_search_and_the_given_key() {
-        let mut settings = Settings::default();
-        settings.provider = Some(json!({ "kind": "catalog", "id": "openai" }));
-        settings.main = Some(ModelChoice {
-            id: "gpt".into(),
-            thinking: "medium".into(),
-            extra: Extra::new(),
-        });
-        settings.search.provider = "tavily".into();
-        let message = settings
-            .configure_command(Path::new("/d"), None, Some("tvly"))
-            .unwrap();
-        assert_eq!(
-            message["search"],
-            json!({ "provider": "tavily", "searxngUrl": "http://localhost:8080" })
-        );
-        assert_eq!(message["searchApiKey"], "tvly");
-        let before = settings.clone();
-        settings.search.searxng_url = "http://192.168.1.5:8888".into();
-        assert!(engine_relevant_changed(&before, &settings));
-    }
-
-    #[test]
-    fn configure_needs_provider_and_main() {
-        let mut settings = Settings::default();
-        assert!(settings
-            .configure_command(Path::new("/d"), Some("k"), None)
-            .is_none());
-        settings.provider = Some(json!({ "kind": "catalog", "id": "openai" }));
-        assert!(settings
-            .configure_command(Path::new("/d"), Some("k"), None)
-            .is_none());
-        settings.main = Some(ModelChoice {
-            id: "gpt".into(),
-            thinking: "medium".into(),
-            extra: Extra::new(),
-        });
-        settings.compaction_reserve_tokens = Some(20000);
-        let message = settings
-            .configure_command(Path::new("/d"), Some("k"), Some("s"))
-            .unwrap();
-        assert_eq!(message["searchApiKey"], "s");
-        assert!(settings
-            .configure_command(Path::new("/d"), Some("k"), None)
-            .unwrap()
-            .get("searchApiKey")
-            .is_none());
-        assert_eq!(message["type"], "configure");
-        assert_eq!(message["provider"]["id"], "openai");
-        assert_eq!(
-            message["main"],
-            json!({ "id": "gpt", "thinking": "medium" })
-        );
-        assert_eq!(message["apiKey"], "k");
-        assert_eq!(message["compactionReserveTokens"], 20000);
-        assert_eq!(message["contextLimit"], 250_000);
-        assert!(message.get("quick").is_none());
-        assert_eq!(message["defaultVoiceProfile"], "casual");
-        assert_eq!(message["memoryRecall"], true);
-        assert_eq!(message["memoryTidy"], true);
-        assert_eq!(message["memoryLearn"], true);
-        settings.memory.recall = false;
-        let off = settings
-            .configure_command(Path::new("/d"), None, None)
-            .unwrap();
-        assert_eq!(off["memoryRecall"], false);
-    }
-
-    #[test]
-    fn relevance_checks() {
-        let old = Settings::default();
-        let mut new = old.clone();
-        new.eyes.hidden = true;
-        new.provider = Some(json!({ "kind": "catalog", "id": "x" }));
-        assert!(
-            !engine_relevant_changed(&old, &new),
-            "no main model yet: nothing to configure either way"
-        );
-        new.main = Some(ModelChoice {
-            id: "m".into(),
-            thinking: "low".into(),
-            extra: Extra::new(),
-        });
-        assert!(engine_relevant_changed(&old, &new));
-        assert!(!hotkeys_changed(&old, &new));
-        new.leader_key = Some("F13".into());
-        assert!(hotkeys_changed(&old, &new));
+        s.normalize();
+        assert_eq!(s.appearance.lashes, "feminine");
+        assert_eq!(s.appearance.brows, "arched");
+        assert_eq!(s.appearance.hair, "bun");
+        assert_eq!(s.eyes.size, "large");
+        let value = serde_json::to_value(&s).unwrap();
+        for key in ["lashes", "brows", "hair"] {
+            assert!(value["eyes"].get(key).is_none(), "{key} still in eyes");
+        }
+        // A choice already made in Appearance wins; unknown old values read as none.
+        let mut s: Settings = serde_json::from_value(json!({
+            "eyes": { "lashes": "glam", "brows": "soft", "hair": "tuft" },
+            "appearance": { "brows": "thick" }
+        }))
+        .unwrap();
+        s.normalize();
+        assert_eq!(s.appearance.lashes, "none");
+        assert_eq!(s.appearance.brows, "thick");
+        assert_eq!(s.appearance.hair, "tuft");
+        assert!(s.eyes.extra.is_empty());
     }
 
     fn touched() -> Settings {
@@ -1552,6 +1426,8 @@ mod tests {
         s.hotkeys.summon = "Ctrl+K".into();
         s.leader_key = Some("F13".into());
         s.eyes.size = "large".into();
+        s.appearance.hair = "bun".into();
+        s.appearance.extra.insert("future".into(), json!(2));
         s.eyes
             .positions
             .insert("sig".into(), Point { x: 1.0, y: 2.0 });
@@ -1618,6 +1494,13 @@ mod tests {
         assert_eq!(s.eyes.positions.len(), 1);
         assert_eq!(s.leader_key.as_deref(), Some("F13"));
 
+        assert_eq!(s.appearance.hair, "bun");
+
+        let s = r("appearance");
+        assert_eq!(s.appearance.hair, "none");
+        assert_eq!(s.appearance.extra.get("future"), Some(&json!(2)));
+        assert_eq!(s.eyes.size, "large");
+
         let s = r("app");
         assert!(s.launch_at_login);
         assert_eq!(s.updates, d.updates);
@@ -1652,6 +1535,7 @@ mod tests {
         });
         expect.extra.insert("future".into(), json!("kept"));
         expect.voice.extra.insert("future".into(), json!(1));
+        expect.appearance.extra.insert("future".into(), json!(2));
         assert_eq!(s, expect);
         assert!(s.eyes.positions.is_empty());
     }

@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+	appearanceOf,
+	BEARD_IDS,
+	beardOf,
 	BROW_IDS,
 	BROW_LABELS,
 	browsOf,
@@ -10,10 +13,16 @@ import {
 	EYE_COLOUR_IDS,
 	eyeColourOf,
 	FIXED_COLOURS,
+	DEFAULT_HAIR_COLOUR,
+	defaultAppearance,
 	HAIR_IDS,
+	hairInk,
 	hairOf,
 	LASH_IDS,
 	lashesOf,
+	MUSTACHE_IDS,
+	mustacheOf,
+	partColours,
 	onFace,
 	restingTint,
 	SYSTEM_LIGHT,
@@ -25,8 +34,8 @@ import {
 	themeVars,
 } from "../src/lib/appearance.ts";
 import { defaultSettings } from "../src/lib/defaults.ts";
-import { browParts, HAIR_VIEW, hairAbove, hairOverlap, hairShapes, lashParts, pillTopAt } from "../src/lib/eyes/addons.ts";
-import { SIZES, STRIP, shapesFor } from "../src/main/stage.ts";
+import { BEARD_HANG, beardBelow, beardShapes, browParts, FACE_VIEW, HAIR_VIEW, hairAbove, hairOverlap, hairShapes, lashParts, mustacheShapes, pillTopAt } from "../src/lib/eyes/addons.ts";
+import { GAP, SIZES, STRIP, shapesFor, stageSize, stripFor } from "../src/main/stage.ts";
 import { SHAKE_STATES, TINTS } from "../src/lib/eyes/look.ts";
 
 describe("resting tint", () => {
@@ -138,11 +147,16 @@ describe("Settings and History follow the OS scheme, not the theme", () => {
 	});
 });
 
-describe("add-ons (lashes, eyebrows and hair)", () => {
+describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 	test("off by default, and an unknown value reads as none", () => {
-		expect(defaultSettings().eyes.lashes).toBe("none");
-		expect(defaultSettings().eyes.brows).toBe("none");
-		expect(defaultSettings().eyes.hair).toBe("none");
+		expect(defaultSettings().appearance).toEqual(defaultAppearance());
+		const d = defaultAppearance();
+		expect([d.hair, d.mustache, d.beard, d.lashes, d.brows]).toEqual(["none", "none", "none", "none", "none"]);
+		expect(d.hairColour).toBe(DEFAULT_HAIR_COLOUR);
+		expect(mustacheOf("fu")).toBe("none");
+		expect(beardOf(null)).toBe("none");
+		for (const id of MUSTACHE_IDS) expect(mustacheOf(id)).toBe(id);
+		for (const id of BEARD_IDS) expect(beardOf(id)).toBe(id);
 		expect(lashesOf("glam")).toBe("none");
 		expect(lashesOf(null)).toBe("none");
 		expect(browsOf("bushy")).toBe("none");
@@ -156,7 +170,16 @@ describe("add-ons (lashes, eyebrows and hair)", () => {
 	test("the ids match the settings the shell accepts", () => {
 		expect([...LASH_IDS]).toEqual(["none", "feminine", "masculine"]);
 		expect([...BROW_IDS]).toEqual(["none", "soft", "natural", "thick", "arched"]);
-		expect([...HAIR_IDS]).toEqual(["none", "tuft", "bangs", "bun"]);
+		expect([...HAIR_IDS]).toEqual(["none", "tuft", "bangs", "bun", "curly", "spiky", "swept"]);
+		expect([...MUSTACHE_IDS]).toEqual(["none", "classic", "handlebar", "pencil", "walrus"]);
+		expect([...BEARD_IDS]).toEqual(["none", "stubble", "goatee", "chinstrap", "full"]);
+		// settings.rs keeps the same lists and the same default hair colour.
+		const rust = readFileSync(new URL("../../src-tauri/src/settings.rs", import.meta.url), "utf8");
+		const list = (name: string) => JSON.parse(`[${new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust)?.[1] ?? ""}]`);
+		expect(list("HAIRS")).toEqual([...HAIR_IDS]);
+		expect(list("MUSTACHES")).toEqual([...MUSTACHE_IDS]);
+		expect(list("BEARDS")).toEqual([...BEARD_IDS]);
+		expect(rust).toContain(`DEFAULT_HAIR_COLOUR: &str = "${DEFAULT_HAIR_COLOUR}"`);
 		for (const id of BROW_IDS) expect(BROW_LABELS[id]).toBeTruthy();
 	});
 	test("lashes draw tapered fills on open, happy and closed eyes, never on hearts or spirals", () => {
@@ -218,7 +241,7 @@ describe("add-ons (lashes, eyebrows and hair)", () => {
 		const none = hairShapes("none");
 		expect(none.fills.length + none.back.length + none.strands.length + none.shines.length).toBe(0);
 		expect(none.tie).toBeNull();
-		for (const kind of ["tuft", "bangs", "bun"] as const) {
+		for (const kind of HAIR_IDS.filter((id) => id !== "none")) {
 			const h = hairShapes(kind);
 			expect(h.fills.length).toBeGreaterThan(0);
 			for (const d of [...h.back, ...h.fills, ...h.strands, ...h.shines, ...(h.tie ? [h.tie.path, h.tie.highlight] : [])]) {
@@ -230,9 +253,11 @@ describe("add-ons (lashes, eyebrows and hair)", () => {
 				}
 			}
 		}
-		// The window keeps a strip above the pill; the hair must fit in it at every size.
+		// Hair may rise well past the pill now; the window's strip grows to hold it at every size.
 		for (const size of Object.values(SIZES)) {
-			expect(hairAbove(size.pillW)).toBeLessThanOrEqual(STRIP);
+			const strip = stripFor({ above: false }, hairAbove(size.pillW));
+			expect(strip).toBeGreaterThanOrEqual(hairAbove(size.pillW));
+			expect(stageSize(size, strip).h).toBe(stageSize(size).h + strip - STRIP);
 			// It comes down onto the pill, but stops well short of the eyes.
 			const eyeTop = (size.pillH - (size.eye * 108) / 68) / 2;
 			expect(hairOverlap(size.pillW)).toBeLessThan(eyeTop);
@@ -253,7 +278,7 @@ describe("add-ons (lashes, eyebrows and hair)", () => {
 		const hairH = hairAbove(d.pillW);
 		for (const alignRight of [false, true]) {
 			for (const above of [false, true]) {
-				const shapes = shapesFor(d, { alignRight, above, room: true }, { headW: d.pillW, headH: d.pillH, bubbleH: 0, hairH });
+				const shapes = shapesFor(d, { alignRight, above, room: true }, { headW: d.pillW, headH: d.pillH, bubbleH: 0, hairH, hairRoom: hairH });
 				const head = shapes[0]!;
 				const hair = shapes[1]!;
 				expect(shapes).toHaveLength(2);
@@ -264,5 +289,77 @@ describe("add-ons (lashes, eyebrows and hair)", () => {
 			}
 		}
 		expect(shapesFor(d, { alignRight: true, above: false, room: true }, { headW: d.pillW, headH: d.pillH, bubbleH: 0 })).toHaveLength(1);
+	});
+});
+
+describe("Appearance settings: migration, colours and the beard", () => {
+	test("old eyes.lashes/brows/hair are used until appearance sets the part", () => {
+		const a = appearanceOf(undefined, { lashes: "feminine", brows: "arched", hair: "bun" });
+		expect([a.lashes, a.brows, a.hair]).toEqual(["feminine", "arched", "bun"]);
+		const b = appearanceOf({ brows: "thick" }, { lashes: "glam", brows: "soft", hair: "tuft" });
+		expect([b.lashes, b.brows, b.hair]).toEqual(["none", "thick", "tuft"]);
+	});
+	test("bad colours read as the default; part colours are upper-cased or null", () => {
+		const a = appearanceOf({ hairColour: "brown", mustacheColour: "#abcdef", beardColour: "#12", lashColour: 3, browColour: "#00ff00" });
+		expect(a.hairColour).toBe(DEFAULT_HAIR_COLOUR);
+		expect(a.mustacheColour).toBe("#ABCDEF");
+		expect(a.beardColour).toBeNull();
+		expect(a.lashColour).toBeNull();
+		expect(a.browColour).toBe("#00FF00");
+	});
+	test("mustache and beard follow the hair colour; lashes and brows are automatic for the theme", () => {
+		const a = { ...defaultAppearance(), hairColour: "#D8B46A" };
+		const dark = partColours(a, "midnight");
+		expect(dark.mustache).toBe("#D8B46A");
+		expect(dark.beard).toBe("#D8B46A");
+		expect(dark.lashes).toBe("#F3EEFC");
+		expect(partColours(a, "snow").brows).toBe("#2B2433");
+		expect(partColours({ ...a, beardColour: "#111111", browColour: "#222222" }, "snow")).toMatchObject({ beard: "#111111", brows: "#222222" });
+	});
+	test("one hair colour makes a lighter top and a darker bottom", () => {
+		for (const c of ["#1E1A1F", "#5B3B2C", "#D8B46A", "#ECEBEA"]) {
+			const ink = hairInk(c);
+			expect(contrast(ink.hi, "#000000")).toBeGreaterThan(contrast(ink.lo, "#000000"));
+		}
+	});
+	test("mustache and beard shapes draw for every style and stay in their box", () => {
+		for (const kind of MUSTACHE_IDS) expect(mustacheShapes(kind).fills.length > 0).toBe(kind !== "none");
+		for (const kind of BEARD_IDS) expect(beardShapes(kind).fills.length > 0).toBe(kind !== "none");
+		for (const art of [...MUSTACHE_IDS.map(mustacheShapes), ...BEARD_IDS.map(beardShapes)]) {
+			for (const d of [...art.fills, ...art.strands, ...art.shines]) {
+				expect(d).not.toContain("NaN");
+				for (const n of (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)) {
+					expect(n).toBeGreaterThanOrEqual(0);
+					expect(n).toBeLessThanOrEqual(FACE_VIEW.w);
+				}
+			}
+		}
+		expect(FACE_VIEW.h).toBe(FACE_VIEW.pill + BEARD_HANG);
+	});
+	test("the beard hangs less than the gap to a bubble and the strip's pills, and the clip makes room for it", () => {
+		for (const size of Object.values(SIZES)) {
+			expect(beardBelow(size.pillW)).toBeLessThan(GAP);
+			expect(beardBelow(size.pillW)).toBeLessThanOrEqual(STRIP - 32);
+		}
+		const d = SIZES.small;
+		const beardH = beardBelow(d.pillW);
+		const shapes = shapesFor(d, { alignRight: true, above: false, room: true }, { headW: d.pillW, headH: d.pillH, bubbleH: 0, beardH });
+		expect(shapes).toHaveLength(2);
+		expect(shapes[1]!.y + shapes[1]!.h).toBe(shapes[0]!.y + d.pillH + beardH);
+	});
+	test("with hair on, the strip above the pill grows and everything below it moves down with it", () => {
+		const d = SIZES.large;
+		const hairRoom = hairAbove(d.pillW);
+		const layout = { alignRight: true, above: false, room: true };
+		const plain = shapesFor(d, layout, { headW: d.pillW, headH: d.pillH, bubbleH: 100, stripW: 120 });
+		const tall = shapesFor(d, layout, { headW: d.pillW, headH: d.pillH, bubbleH: 100, stripW: 120, hairRoom });
+		const grow = stripFor(layout, hairRoom) - STRIP;
+		expect(grow).toBeGreaterThan(0);
+		expect(tall[0]!.y).toBe(plain[0]!.y + grow);
+		// The strip's pills stay right by the pill; the bubble keeps its gap.
+		expect(tall[1]!.y).toBe(plain[1]!.y + grow);
+		expect(tall[2]!.y).toBe(plain[2]!.y + grow);
+		// Low on the screen the strip is under the pill and stays as it is.
+		expect(stripFor({ above: true }, hairRoom)).toBe(STRIP);
 	});
 });

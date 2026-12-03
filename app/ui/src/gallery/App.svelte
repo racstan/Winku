@@ -4,11 +4,43 @@
 	// the loops (listening pulse, speaking bounce).
 	import type { ThinkingLevel } from "../../../../engine/src/protocol.ts";
 	import Eyes from "../lib/eyes/Eyes.svelte";
+	import FaceParts from "../lib/eyes/FaceParts.svelte";
 	import Hair from "../lib/eyes/Hair.svelte";
 	import { faceState } from "../lib/appearance.svelte.ts";
 	import Player from "./Player.svelte";
 	import { type EyeState, lidFor, TINTS } from "../lib/eyes/look.ts";
-	import { BROW_IDS, BROW_LABELS, browsOf, hairOf, lashesOf, EYE_COLOUR_LABELS, HAIR_IDS, HAIR_LABELS, LASH_IDS, LASH_LABELS, type BrowId, type HairId, type LashId, FIXED_COLOURS, THEME_IDS, THEMES, themeStyle, type ThemeId } from "../lib/appearance.ts";
+	import {
+		BEARD_IDS,
+		BEARD_LABELS,
+		beardOf,
+		BROW_IDS,
+		BROW_LABELS,
+		browsOf,
+		DEFAULT_HAIR_COLOUR,
+		hairOf,
+		HAIR_COLOURS,
+		isHexColour,
+		lashesOf,
+		EYE_COLOUR_LABELS,
+		HAIR_IDS,
+		HAIR_LABELS,
+		LASH_IDS,
+		LASH_LABELS,
+		MUSTACHE_IDS,
+		MUSTACHE_LABELS,
+		mustacheOf,
+		type BeardId,
+		type BrowId,
+		type HairId,
+		type LashId,
+		type MustacheId,
+		FIXED_COLOURS,
+		THEME_IDS,
+		THEMES,
+		themeStyle,
+		type ThemeId,
+	} from "../lib/appearance.ts";
+	import { beardBelow, hairAbove } from "../lib/eyes/addons.ts";
 	import "../lib/theme.css";
 
 	const animate = new URLSearchParams(location.search).has("animate");
@@ -68,11 +100,18 @@
 	let lashes = $state<LashId>(lashesOf(params.get("lashes")));
 	let brows = $state<BrowId>(browsOf(params.get("brows")));
 	let hair = $state<HairId>(hairOf(params.get("hair")));
+	let mustache = $state<MustacheId>(mustacheOf(params.get("mustache")));
+	let beard = $state<BeardId>(beardOf(params.get("beard")));
+	const hexParam = `#${params.get("hairhex") ?? ""}`;
+	let hairColour = $state(isHexColour(hexParam) ? hexParam.toUpperCase() : DEFAULT_HAIR_COLOUR);
 	// The sequence player's eyes read the page's own choice.
 	$effect(() => {
 		faceState.lashes = lashes;
 		faceState.brows = brows;
 		faceState.hair = hair;
+		faceState.mustache = mustache;
+		faceState.beard = beard;
+		faceState.hairColour = hairColour;
 	});
 	// The sequence player's eyes read the page's own choice.
 
@@ -82,7 +121,8 @@
 	<figure>
 		<div class="pill">
 			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} {lashes} {brows} />
-			<Hair kind={hair} pillW={140} light={THEMES[theme ?? "midnight"].light} />
+			<Hair kind={hair} pillW={140} colour={hairColour} />
+			<FaceParts {mustache} {beard} pillW={140} pillH={84} mustacheColour={hairColour} beardColour={hairColour} />
 		</div>
 		<figcaption>{label}</figcaption>
 	</figure>
@@ -111,6 +151,44 @@
 				<button type="button" role="radio" aria-checked={hair === id} class:on={hair === id} onclick={() => (hair = id)}>{HAIR_LABELS[id]}</button>
 			{/each}
 		</div>
+		<div class="picks" role="radiogroup" aria-label="Mustache">
+			<span>Mustache</span>
+			{#each MUSTACHE_IDS as id (id)}
+				<button type="button" role="radio" aria-checked={mustache === id} class:on={mustache === id} onclick={() => (mustache = id)}>{MUSTACHE_LABELS[id]}</button>
+			{/each}
+		</div>
+		<div class="picks" role="radiogroup" aria-label="Beard">
+			<span>Beard</span>
+			{#each BEARD_IDS as id (id)}
+				<button type="button" role="radio" aria-checked={beard === id} class:on={beard === id} onclick={() => (beard = id)}>{BEARD_LABELS[id]}</button>
+			{/each}
+		</div>
+		<div class="picks" role="radiogroup" aria-label="Hair colour">
+			<span>Colour</span>
+			{#each HAIR_COLOURS as c (c.hex)}
+				<button type="button" role="radio" aria-checked={hairColour === c.hex} class:on={hairColour === c.hex} onclick={() => (hairColour = c.hex)}>{c.label}</button>
+			{/each}
+		</div>
+	</section>
+
+	<section class="styles" data-shot="appearance">
+		<h2>Appearance styles, on Midnight and Snow (each part alone, in the chosen colour)</h2>
+		{#each [{ label: "Hair", ids: HAIR_IDS.filter((id) => id !== "none"), names: HAIR_LABELS as Record<string, string>, part: "hair" }, { label: "Mustache", ids: MUSTACHE_IDS.filter((id) => id !== "none"), names: MUSTACHE_LABELS as Record<string, string>, part: "mustache" }, { label: "Beard", ids: BEARD_IDS.filter((id) => id !== "none"), names: BEARD_LABELS as Record<string, string>, part: "beard" }] as row (row.label)}
+			<div class="grid" data-shot={row.part}>
+				{#each ["midnight", "snow"] as const as t (t)}
+					{#each row.ids as id (id)}
+						<figure style={themeStyle(t, true)} class="tile">
+							<div class="pill" style:margin-top="{hairAbove(140) + 6}px" style:margin-bottom="{beardBelow(140)}px">
+								<Eyes expression="idle" tint={TINTS.medium} lid={0} eyeSize={30} spacing={40} theme={t} {lashes} {brows} />
+								<Hair kind={row.part === "hair" ? (id as HairId) : "none"} pillW={140} colour={hairColour} />
+								<FaceParts mustache={row.part === "mustache" ? (id as MustacheId) : "none"} beard={row.part === "beard" ? (id as BeardId) : "none"} pillW={140} pillH={84} mustacheColour={hairColour} beardColour={hairColour} />
+							</div>
+							<figcaption>{row.names[id]} · {THEMES[t].label}</figcaption>
+						</figure>
+					{/each}
+				{/each}
+			</div>
+		{/each}
 	</section>
 
 	<section>
@@ -194,6 +272,15 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 		gap: 18px 14px;
+	}
+	.styles .grid {
+		margin-bottom: 18px;
+	}
+	.tile {
+		padding: 8px 4px 10px;
+		border-radius: 12px;
+		background: var(--panel);
+		color: var(--text);
 	}
 	.theme-row {
 		margin: 0 -12px 14px;

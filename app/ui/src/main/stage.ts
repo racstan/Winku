@@ -51,8 +51,15 @@ export function dimsFor(size: EyeSize | undefined, screenW = Infinity): Dims {
 	return { ...d, wideW: Math.max(d.barW, Math.min(d.wideW, Math.floor(screenW / 2))) };
 }
 
-export function stageSize(d: Dims): { w: number; h: number } {
-	return { w: d.wideW, h: STRIP + d.pillH + GAP + d.bubbleMax };
+/** The strip on the pill's far side, px: `STRIP`, or taller above the pill while hair is on
+ * (Settings > Appearance), so hair that rises `hairRoom` px above the pill fits in the window.
+ * Low on the screen the strip is under the pill and the hair rises into the bubble's room. */
+export function stripFor(layout: Pick<Layout, "above">, hairRoom = 0): number {
+	return layout.above ? STRIP : Math.max(STRIP, Math.ceil(hairRoom));
+}
+
+export function stageSize(d: Dims, strip = STRIP): { w: number; h: number } {
+	return { w: d.wideW, h: strip + d.pillH + GAP + d.bubbleMax };
 }
 
 /** Why the bar and bubble are Wide (GLOSSARY.md): reading back through the thread, or showing a
@@ -98,25 +105,31 @@ export interface Drawn {
 	headRoom?: number;
 	bubbleW?: number;
 	stripW?: number;
-	/** How far the hair rises above the pill, 0 when none (add-ons, Hair.svelte). */
+	/** How far the hair rises above the pill, 0 while it isn't drawn (Hair.svelte). */
 	hairH?: number;
+	/** The room kept above the pill for hair while hair is on, drawn or not (`stripFor`). */
+	hairRoom?: number;
+	/** How far the beard hangs below the pill, 0 while it isn't drawn (FaceParts.svelte). */
+	beardH?: number;
 }
 
 /** The head (pill or open bar), the floating meter in the strip and the bubble, in stage
  * coordinates. A bar taller than the pill takes its extra height from the bubble's room. */
-export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, headRoom = headH, bubbleW = d.barW, stripW = 0, hairH = 0 }: Drawn): Shape[] {
-	const stage = stageSize(d);
+export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, headRoom = headH, bubbleW = d.barW, stripW = 0, hairH = 0, hairRoom = 0, beardH = 0 }: Drawn): Shape[] {
+	const strip = stripFor(layout, hairRoom);
+	const stage = stageSize(d, strip);
 	const x = (w: number) => (layout.alignRight ? stage.w - w : 0);
-	const shapes: Shape[] = [{ x: x(headW), y: layout.above ? stage.h - STRIP - headRoom : STRIP, w: headW, h: headRoom, r: d.pillH / 2 }];
+	const top = layout.above ? stage.h - strip - headRoom : strip;
+	const shapes: Shape[] = [{ x: x(headW), y: top, w: headW, h: headRoom, r: d.pillH / 2 }];
 	// The hair, on top of the pill: room above the head's top edge, over the pill's end.
-	if (hairH > 0) {
-		const top = layout.above ? stage.h - STRIP - headRoom : STRIP;
-		shapes.push({ x: x(d.pillW), y: top - hairH, w: d.pillW, h: hairH + 2, r: 0 });
-	}
-	if (stripW > 0) shapes.push({ x: x(stripW), y: layout.above ? stage.h - CHIP_H : 0, w: stripW, h: CHIP_H, r: CHIP_H / 2 });
+	if (hairH > 0) shapes.push({ x: x(d.pillW), y: top - hairH, w: d.pillW, h: hairH + 2, r: 0 });
+	// The beard hangs a little below the pill's end (less than the gap to the bubble).
+	if (beardH > 0) shapes.push({ x: x(d.pillW), y: top + headRoom - 2, w: d.pillW, h: beardH + 2, r: 0 });
+	// The strip's pills sit right by the pill, at the strip's near end.
+	if (stripW > 0) shapes.push({ x: x(stripW), y: layout.above ? stage.h - CHIP_H : strip - STRIP, w: stripW, h: CHIP_H, r: CHIP_H / 2 });
 	if (bubbleH <= 0) return shapes;
-	const h = Math.min(Math.ceil(bubbleH), stage.h - STRIP - headH - GAP);
-	const y = layout.above ? stage.h - STRIP - headH - GAP - h : STRIP + headH + GAP;
+	const h = Math.min(Math.ceil(bubbleH), stage.h - strip - headH - GAP);
+	const y = layout.above ? stage.h - strip - headH - GAP - h : strip + headH + GAP;
 	shapes.push({ x: x(bubbleW), y, w: bubbleW, h, r: BUBBLE_RADIUS });
 	return shapes;
 }

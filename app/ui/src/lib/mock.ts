@@ -14,7 +14,7 @@
 //   ?slow=1        a reply that streams for ~15 s (the CPU measurement, `bun run fps-cpu`)
 //   ?fps=15        the dot field's frame-rate cap (15, 24 or 30)
 import type { Command, ExtensionInfo, HistoryEntry, MemoryOverview, MemoryPreview, ModelInfo, ProviderInfo, TaskInfo, ThinkingLevel, TranscriptItem } from "../../../../engine/src/protocol.ts";
-import { browsOf, customColourOf, eyeColourOf, hairOf, lashesOf, themeOf } from "./appearance.ts";
+import { appearanceOf, customColourOf, eyeColourOf, themeOf } from "./appearance.ts";
 import { defaultSettings } from "./defaults.ts";
 import type { Settings } from "./settings.ts";
 import type { ShellImpl } from "./shell.ts";
@@ -136,7 +136,13 @@ export function createMockShell(): ShellImpl {
 	// ?theme=snow and ?eye=pink (or ?eye=custom&hex=ff8800) preview a theme and an eye colour.
 	const theme = themeOf(params.get("theme"));
 	const eye = eyeColourOf(params.get("eye"));
-	settings = { ...settings, eyes: { ...settings.eyes, theme, eyeColour: eye, customColour: customColourOf(`#${params.get("hex") ?? ""}`), lashes: lashesOf(params.get("lashes")), brows: browsOf(params.get("brows")), hair: hairOf(params.get("hair")) } };
+	settings = { ...settings, eyes: { ...settings.eyes, theme, eyeColour: eye, customColour: customColourOf(`#${params.get("hex") ?? ""}`) } };
+	// ?hair=bun&hairhex=d8b46a&mustache=handlebar&beard=full&lashes=feminine&brows=arched previews Appearance.
+	const hex = (k: string) => (params.has(k) ? `#${params.get(k)}` : null);
+	settings = {
+		...settings,
+		appearance: appearanceOf({ hair: params.get("hair"), hairColour: hex("hairhex"), mustache: params.get("mustache"), mustacheColour: hex("mustachehex"), beard: params.get("beard"), beardColour: hex("beardhex"), lashes: params.get("lashes"), lashColour: hex("lashhex"), brows: params.get("brows"), browColour: hex("browhex") }),
+	};
 	// ?left puts the pill on the left half of the screen, ?low in the lower part.
 	const layout = { alignRight: !params.has("left"), above: params.has("low"), room: !params.has("noroom") };
 	let hasKey = !params.has("connect");
@@ -551,6 +557,7 @@ export function createMockShell(): ShellImpl {
 						memory: ["memory"],
 						actions: ["actions"],
 						keys: ["hotkeys", "leaderKey"],
+						appearance: ["appearance"],
 						app: ["launchAtLogin", "updates"],
 					};
 					const thinking = <T extends { thinking: ThinkingLevel } | null | undefined>(m: T) => (m ? { ...m, thinking: "medium" as ThinkingLevel } : m);
