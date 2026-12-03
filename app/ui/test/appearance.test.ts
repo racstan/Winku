@@ -34,8 +34,8 @@ import {
 	themeVars,
 } from "../src/lib/appearance.ts";
 import { defaultSettings } from "../src/lib/defaults.ts";
-import { BEARD_HANG, beardBelow, beardShapes, browParts, FACE_VIEW, HAIR_VIEW, hairAbove, hairOverlap, hairShapes, lashParts, mustacheShapes, pillTopAt } from "../src/lib/eyes/addons.ts";
-import { GAP, SIZES, STRIP, shapesFor, stageSize, stripFor } from "../src/main/stage.ts";
+import { BEARD_HANG, beardBelow, beardShapes, browParts, FACE_VIEW, HAIR_REACH, HAIR_VIEW, hairAbove, hairBelow, hairShapes, hairSide, lashParts, mustacheShapes, pillTopAt } from "../src/lib/eyes/addons.ts";
+import { GAP, SIZES, STRIP, shapesFor, sideFor, stageSize, stripFor } from "../src/main/stage.ts";
 import { SHAKE_STATES, TINTS } from "../src/lib/eyes/look.ts";
 
 describe("resting tint", () => {
@@ -170,12 +170,12 @@ describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 	test("the ids match the settings the shell accepts", () => {
 		expect([...LASH_IDS]).toEqual(["none", "feminine", "masculine"]);
 		expect([...BROW_IDS]).toEqual(["none", "soft", "natural", "thick", "arched"]);
-		expect([...HAIR_IDS]).toEqual(["none", "tuft", "bangs", "bun", "curly", "spiky", "swept"]);
+		expect([...HAIR_IDS]).toEqual(["none", "tuft", "bangs", "bun", "curly", "spiky", "swept", "sidebangs", "bob", "long", "waves", "ponytail", "pigtails"]);
 		expect([...MUSTACHE_IDS]).toEqual(["none", "classic", "handlebar", "pencil", "walrus"]);
 		expect([...BEARD_IDS]).toEqual(["none", "stubble", "goatee", "chinstrap", "full"]);
 		// settings.rs keeps the same lists and the same default hair colour.
 		const rust = readFileSync(new URL("../../src-tauri/src/settings.rs", import.meta.url), "utf8");
-		const list = (name: string) => JSON.parse(`[${new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust)?.[1] ?? ""}]`);
+		const list = (name: string) => JSON.parse(`[${new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([^\\]]*)\\]`).exec(rust)?.[1]?.replace(/,\s*$/, "") ?? ""}]`);
 		expect(list("HAIRS")).toEqual([...HAIR_IDS]);
 		expect(list("MUSTACHES")).toEqual([...MUSTACHE_IDS]);
 		expect(list("BEARDS")).toEqual([...BEARD_IDS]);
@@ -237,30 +237,62 @@ describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 			expect(browParts("thick", shape, state, 0)).toEqual(browParts("thick", shape, state, 1));
 		}
 	});
-	test("hair sits on top of the pill: each style draws, none draws nothing, and it fits the room above", () => {
+	/** The coordinate pairs of a path made of M, L, C and Q commands (not arcs). */
+	const pairs = (d: string): [number, number][] => {
+		const n = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+		return Array.from({ length: Math.floor(n.length / 2) }, (_, i) => [n[2 * i]!, n[2 * i + 1]!]);
+	};
+	test("every hair style draws inside its reach, and none draws nothing", () => {
 		const none = hairShapes("none");
 		expect(none.fills.length + none.back.length + none.strands.length + none.shines.length).toBe(0);
 		expect(none.tie).toBeNull();
 		for (const kind of HAIR_IDS.filter((id) => id !== "none")) {
 			const h = hairShapes(kind);
+			const reach = HAIR_REACH[kind];
 			expect(h.fills.length).toBeGreaterThan(0);
-			for (const d of [...h.back, ...h.fills, ...h.strands, ...h.shines, ...(h.tie ? [h.tie.path, h.tie.highlight] : [])]) {
+			for (const d of [...h.back, ...h.fills, ...h.strands, ...h.shines, ...(h.ties ?? []), ...(h.tie ? [h.tie.path, h.tie.highlight] : [])]) {
 				expect(d).not.toContain("NaN");
-				// Every point stays inside the hair box (the arc flags and radii are small numbers too).
-				for (const n of d.match(/-?\d+(\.\d+)?/g) ?? []) {
-					expect(Number(n)).toBeGreaterThanOrEqual(0);
-					expect(Number(n)).toBeLessThanOrEqual(HAIR_VIEW.w);
+				if (d.includes("A")) continue; // curls and the bun: circles, inside the top of the box
+				for (const [x, y] of pairs(d)) {
+					expect(x, kind).toBeGreaterThanOrEqual(-reach.side - 1);
+					expect(x, kind).toBeLessThanOrEqual(HAIR_VIEW.w + reach.side + 1);
+					expect(y, kind).toBeGreaterThanOrEqual(0);
+					expect(y, kind).toBeLessThanOrEqual(HAIR_VIEW.top + HAIR_VIEW.pill + reach.below + 1);
 				}
 			}
+			expect(reach.side).toBeLessThanOrEqual(HAIR_VIEW.side);
+			expect(reach.below).toBeLessThanOrEqual(HAIR_VIEW.below);
 		}
-		// Hair may rise well past the pill now; the window's strip grows to hold it at every size.
-		for (const size of Object.values(SIZES)) {
-			const strip = stripFor({ above: false }, hairAbove(size.pillW));
-			expect(strip).toBeGreaterThanOrEqual(hairAbove(size.pillW));
-			expect(stageSize(size, strip).h).toBe(stageSize(size).h + strip - STRIP);
-			// It comes down onto the pill, but stops well short of the eyes.
-			const eyeTop = (size.pillH - (size.eye * 108) / 68) / 2;
-			expect(hairOverlap(size.pillW)).toBeLessThan(eyeTop);
+	});
+	test("hair in front of the pill never reaches the eyes: bangs stop just above the brows", () => {
+		// The eyes (with room for gaze) and the brows in pill units, as y in the hair box. The eyes
+		// sit 18 units below the pill's top at the latest; this keeps 3 units clear of that.
+		const eyes = { left: 22, right: 70, top: HAIR_VIEW.top + 15, bottom: HAIR_VIEW.top + 40 };
+		for (const kind of HAIR_IDS.filter((id) => id !== "none")) {
+			const h = hairShapes(kind);
+			for (const d of [...h.fills, ...h.strands].filter((d) => !d.includes("A"))) {
+				for (const [x, y] of pairs(d)) {
+					const inEyes = x > eyes.left && x < eyes.right && y > eyes.top && y < eyes.bottom;
+					expect(inEyes, `${kind} ${x},${y}`).toBe(false);
+				}
+			}
+			// The front hair over the middle of the pill comes down no further than the style says.
+			const onto = Math.max(0, ...h.fills.filter((d) => !d.includes("A")).flatMap(pairs).filter(([x]) => x > eyes.left && x < eyes.right).map(([, y]) => y - HAIR_VIEW.top));
+			expect(onto, kind).toBeLessThanOrEqual(HAIR_REACH[kind].onto + 0.01);
+			expect(HAIR_REACH[kind].onto).toBeLessThan(15);
+		}
+		// The bangs really do fall over the forehead now.
+		expect(HAIR_REACH.bangs.onto).toBeGreaterThan(9);
+	});
+	test("long styles fall past the pill's sides and bottom; short ones only rise above it", () => {
+		for (const kind of ["long", "waves", "ponytail", "pigtails", "bob"] as const) {
+			expect(HAIR_REACH[kind].below, kind).toBeGreaterThan(0);
+			expect(hairShapes(kind).back.length, kind).toBeGreaterThan(0);
+			expect(hairBelow(kind, 140)).toBeGreaterThan(0);
+			expect(hairSide(kind, 140)).toBeGreaterThan(0);
+		}
+		for (const kind of ["tuft", "bangs", "bun", "curly", "spiky", "swept"] as const) {
+			expect(hairBelow(kind, 140) + hairSide(kind, 140), kind).toBe(0);
 		}
 	});
 	test("the pill's top edge is flat in the middle and curves down at its ends", () => {
@@ -273,19 +305,39 @@ describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 		const [x, y] = (/^M ([\d.]+) ([\d.]+)/.exec(bangs) ?? []).slice(1).map(Number);
 		expect(Math.abs((y ?? 0) - pillTopAt(x ?? 0))).toBeLessThan(1);
 	});
-	test("the window clip makes room for the hair above the pill, on either side and either way up", () => {
+	test("the window keeps room for the hair: a taller strip, and for long hair room past the outer side", () => {
+		for (const size of Object.values(SIZES)) {
+			const room = { above: hairAbove(size.pillW), side: hairSide("long", size.pillW), below: hairBelow("long", size.pillW) };
+			const strip = stripFor({ above: false }, room);
+			expect(strip).toBeGreaterThanOrEqual(room.above);
+			// Low on the screen the strip is under the pill: it holds what falls below instead.
+			expect(stripFor({ above: true }, room)).toBe(Math.max(STRIP, room.below));
+			expect(stageSize(size, strip, sideFor(room))).toEqual({ w: stageSize(size).w + room.side, h: stageSize(size).h + strip - STRIP });
+		}
+		expect(sideFor({ above: 40, side: 0, below: 0 })).toBe(0);
+	});
+	test("the window clip makes room for the hair, on either side and either way up", () => {
 		const d = SIZES.small;
-		const hairH = hairAbove(d.pillW);
-		for (const alignRight of [false, true]) {
-			for (const above of [false, true]) {
-				const shapes = shapesFor(d, { alignRight, above, room: true }, { headW: d.pillW, headH: d.pillH, bubbleH: 0, hairH, hairRoom: hairH });
-				const head = shapes[0]!;
-				const hair = shapes[1]!;
-				expect(shapes).toHaveLength(2);
-				expect(hair.x).toBe(head.x);
-				expect(hair.w).toBe(d.pillW);
-				expect(hair.y).toBe(head.y - hairH);
-				expect(hair.y).toBeGreaterThanOrEqual(0);
+		for (const kind of ["bun", "long"] as const) {
+			const room = { above: hairAbove(d.pillW), side: hairSide(kind, d.pillW), below: hairBelow(kind, d.pillW) };
+			for (const alignRight of [false, true]) {
+				for (const above of [false, true]) {
+					const layout = { alignRight, above, room: true };
+					const shapes = shapesFor(d, layout, { headW: d.pillW, headH: d.pillH, bubbleH: 0, hair: room, hairRoom: room });
+					const stage = stageSize(d, stripFor(layout, room), sideFor(room));
+					const head = shapes[0]!;
+					const hair = shapes[1]!;
+					expect(shapes).toHaveLength(2);
+					expect(hair.x).toBe(head.x - room.side);
+					expect(hair.w).toBe(d.pillW + 2 * room.side);
+					expect(hair.y).toBe(head.y - room.above);
+					expect(hair.y).toBeGreaterThanOrEqual(0);
+					// The pill keeps `side` px from the stage's outer edge, and the hair stays inside the stage.
+					expect(alignRight ? stage.w - (head.x + head.w) : head.x).toBe(room.side);
+					expect(hair.x).toBeGreaterThanOrEqual(0);
+					expect(hair.x + hair.w).toBeLessThanOrEqual(stage.w);
+					if (kind === "long") expect(hair.y + hair.h).toBe(head.y + d.pillH + room.below);
+				}
 			}
 		}
 		expect(shapesFor(d, { alignRight: true, above: false, room: true }, { headW: d.pillW, headH: d.pillH, bubbleH: 0 })).toHaveLength(1);
@@ -349,7 +401,7 @@ describe("Appearance settings: migration, colours and the beard", () => {
 	});
 	test("with hair on, the strip above the pill grows and everything below it moves down with it", () => {
 		const d = SIZES.large;
-		const hairRoom = hairAbove(d.pillW);
+		const hairRoom = { above: hairAbove(d.pillW), side: 0, below: 0 };
 		const layout = { alignRight: true, above: false, room: true };
 		const plain = shapesFor(d, layout, { headW: d.pillW, headH: d.pillH, bubbleH: 100, stripW: 120 });
 		const tall = shapesFor(d, layout, { headW: d.pillW, headH: d.pillH, bubbleH: 100, stripW: 120, hairRoom });
@@ -359,7 +411,7 @@ describe("Appearance settings: migration, colours and the beard", () => {
 		// The strip's pills stay right by the pill; the bubble keeps its gap.
 		expect(tall[1]!.y).toBe(plain[1]!.y + grow);
 		expect(tall[2]!.y).toBe(plain[2]!.y + grow);
-		// Low on the screen the strip is under the pill and stays as it is.
+		// Low on the screen the strip is under the pill and stays as it is for short hair.
 		expect(stripFor({ above: true }, hairRoom)).toBe(STRIP);
 	});
 });

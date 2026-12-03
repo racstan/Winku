@@ -180,7 +180,7 @@ export const LASH_IDS = ["none", "feminine", "masculine"] as const;
 export type LashId = (typeof LASH_IDS)[number];
 export const BROW_IDS = ["none", "soft", "natural", "thick", "arched"] as const;
 export type BrowId = (typeof BROW_IDS)[number];
-export const HAIR_IDS = ["none", "tuft", "bangs", "bun", "curly", "spiky", "swept"] as const;
+export const HAIR_IDS = ["none", "tuft", "bangs", "bun", "curly", "spiky", "swept", "sidebangs", "bob", "long", "waves", "ponytail", "pigtails"] as const;
 export type HairId = (typeof HAIR_IDS)[number];
 export const MUSTACHE_IDS = ["none", "classic", "handlebar", "pencil", "walrus"] as const;
 export type MustacheId = (typeof MUSTACHE_IDS)[number];
@@ -188,7 +188,7 @@ export const BEARD_IDS = ["none", "stubble", "goatee", "chinstrap", "full"] as c
 export type BeardId = (typeof BEARD_IDS)[number];
 export const LASH_LABELS: Record<LashId, string> = { none: "None", feminine: "Feminine", masculine: "Masculine" };
 export const BROW_LABELS: Record<BrowId, string> = { none: "None", soft: "Soft", natural: "Natural", thick: "Thick", arched: "Arched" };
-export const HAIR_LABELS: Record<HairId, string> = { none: "None", tuft: "Tuft", bangs: "Bangs", bun: "Bun", curly: "Curly", spiky: "Spiky", swept: "Swept" };
+export const HAIR_LABELS: Record<HairId, string> = { none: "None", tuft: "Tuft", bangs: "Bangs", bun: "Bun", curly: "Curly", spiky: "Spiky", swept: "Swept", sidebangs: "Side bangs", bob: "Bob", long: "Long", waves: "Waves", ponytail: "Ponytail", pigtails: "Pigtails" };
 export const MUSTACHE_LABELS: Record<MustacheId, string> = { none: "None", classic: "Classic", handlebar: "Handlebar", pencil: "Pencil", walrus: "Walrus" };
 export const BEARD_LABELS: Record<BeardId, string> = { none: "None", stubble: "Stubble", goatee: "Goatee", chinstrap: "Chinstrap", full: "Full" };
 

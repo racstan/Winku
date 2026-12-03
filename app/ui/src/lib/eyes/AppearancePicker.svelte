@@ -28,7 +28,7 @@
 		themeStyle,
 	} from "../appearance.ts";
 	import type { Settings } from "../settings.ts";
-	import { beardBelow, hairAbove } from "./addons.ts";
+	import { beardBelow, hairAbove, hairBelow } from "./addons.ts";
 	import Eyes from "./Eyes.svelte";
 	import FaceParts from "./FaceParts.svelte";
 	import Hair from "./Hair.svelte";
@@ -103,7 +103,7 @@
 
 <div class="appearance">
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
-	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{hairAbove(PILL_W) + 14}px" style:padding-bottom="{beardBelow(PILL_W) + 14}px">
+	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{hairAbove(PILL_W) + 14}px" style:padding-bottom="{Math.max(beardBelow(PILL_W), hairBelow(appearance.hair, PILL_W)) + 14}px">
 		<div class="pill" role="img" aria-label="Preview of Winku with the chosen hair, eyes and face">
 			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} {theme} lashes={appearance.lashes} brows={appearance.brows} lashColour={appearance.lashColour} browColour={appearance.browColour} />
 			<Hair kind={appearance.hair} pillW={PILL_W} colour={inks.hair} />
@@ -174,6 +174,8 @@
 		padding: 16px;
 	}
 	.preview {
+		/* Its own stacking context, so the back hair sits behind the pill, not behind this panel. */
+		isolation: isolate;
 		display: flex;
 		justify-content: center;
 		border-radius: 14px;

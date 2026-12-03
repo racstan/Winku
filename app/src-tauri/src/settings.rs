@@ -127,7 +127,21 @@ pub const DEFAULT_CUSTOM_COLOUR: &str = "#5EF6F0";
 /// Appearance (SPEC §4): the styles of each part; anything else reads as the first, "none".
 pub const LASHES: [&str; 3] = ["none", "feminine", "masculine"];
 pub const BROWS: [&str; 5] = ["none", "soft", "natural", "thick", "arched"];
-pub const HAIRS: [&str; 7] = ["none", "tuft", "bangs", "bun", "curly", "spiky", "swept"];
+pub const HAIRS: [&str; 13] = [
+    "none",
+    "tuft",
+    "bangs",
+    "bun",
+    "curly",
+    "spiky",
+    "swept",
+    "sidebangs",
+    "bob",
+    "long",
+    "waves",
+    "ponytail",
+    "pigtails",
+];
 pub const MUSTACHES: [&str; 5] = ["none", "classic", "handlebar", "pencil", "walrus"];
 pub const BEARDS: [&str; 5] = ["none", "stubble", "goatee", "chinstrap", "full"];
 pub const DEFAULT_HAIR_COLOUR: &str = "#5B3B2C";

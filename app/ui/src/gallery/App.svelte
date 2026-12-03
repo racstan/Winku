@@ -40,7 +40,7 @@
 		themeStyle,
 		type ThemeId,
 	} from "../lib/appearance.ts";
-	import { beardBelow, hairAbove } from "../lib/eyes/addons.ts";
+	import { beardBelow, hairAbove, hairBelow } from "../lib/eyes/addons.ts";
 	import "../lib/theme.css";
 
 	const animate = new URLSearchParams(location.search).has("animate");
@@ -178,7 +178,7 @@
 				{#each ["midnight", "snow"] as const as t (t)}
 					{#each row.ids as id (id)}
 						<figure style={themeStyle(t, true)} class="tile">
-							<div class="pill" style:margin-top="{hairAbove(140) + 6}px" style:margin-bottom="{beardBelow(140)}px">
+							<div class="pill" style:margin-top="{hairAbove(140) + 6}px" style:margin-bottom="{Math.max(beardBelow(140), row.part === "hair" ? hairBelow(id as HairId, 140) : 0)}px">
 								<Eyes expression="idle" tint={TINTS.medium} lid={0} eyeSize={30} spacing={40} theme={t} {lashes} {brows} />
 								<Hair kind={row.part === "hair" ? (id as HairId) : "none"} pillW={140} colour={hairColour} />
 								<FaceParts mustache={row.part === "mustache" ? (id as MustacheId) : "none"} beard={row.part === "beard" ? (id as BeardId) : "none"} pillW={140} pillH={84} mustacheColour={hairColour} beardColour={hairColour} />
@@ -337,6 +337,8 @@
 		color: var(--on-accent);
 	}
 	figure {
+		/* Its own stacking context, so the back hair sits behind the pill, not behind the tile. */
+		isolation: isolate;
 		display: grid;
 		justify-items: center;
 		gap: 8px;

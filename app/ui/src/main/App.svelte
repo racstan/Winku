@@ -11,13 +11,13 @@
 	import Head from "./Head.svelte";
 	import FaceParts from "../lib/eyes/FaceParts.svelte";
 	import Hair from "../lib/eyes/Hair.svelte";
-	import { beardBelow, hairAbove } from "../lib/eyes/addons.ts";
+	import { beardBelow, hairAbove, hairBelow, hairSide } from "../lib/eyes/addons.ts";
 	import { partColours } from "../lib/appearance.ts";
 	import { faceState } from "../lib/appearance.svelte.ts";
 	import Meta from "./Meta.svelte";
 	import HotkeyHints from "./HotkeyHints.svelte";
 	import ReplyBubble from "./ReplyBubble.svelte";
-	import { AUTO_FOLD_MS, barWidth, GAP, headHeight, STRIP, stageSize, stripFor, wideReasons } from "./stage.ts";
+	import { AUTO_FOLD_MS, barWidth, GAP, headHeight, type HairRoom, NO_HAIR, sideFor, STRIP, stageSize, stripFor, wideReasons } from "./stage.ts";
 	import { MainState } from "./state.svelte.ts";
 	import TranscriptList from "./TranscriptList.svelte";
 	import Visual from "./Visual.svelte";
@@ -29,11 +29,15 @@
 	const framed = !("__TAURI_INTERNALS__" in window);
 
 	const d = $derived(app.dims);
-	// Hair (Settings > Appearance) may rise well above the pill: while it is on, the strip above
-	// the pill grows to hold it, drawn or not, so showing and hiding it never moves the window.
-	const hairRoom = $derived(faceState.hair !== "none" ? hairAbove(d.pillW) : 0);
+	// Hair (Settings > Appearance) may rise well above the pill, and long hair falls past its
+	// sides and bottom: while it is on, the window keeps room for it, drawn or not, so showing
+	// and hiding it never moves the window.
+	const hairRoom: HairRoom = $derived(
+		faceState.hair !== "none" ? { above: hairAbove(d.pillW), side: hairSide(faceState.hair, d.pillW), below: hairBelow(faceState.hair, d.pillW) } : NO_HAIR,
+	);
 	const strip = $derived(stripFor(app.layout, hairRoom));
-	const stage = $derived(stageSize(d, strip));
+	const side = $derived(sideFor(hairRoom));
+	const stage = $derived(stageSize(d, strip, side));
 	const open = $derived(app.mode !== "pill");
 	const transcript = $derived(app.mode === "transcript");
 	/** A visual opened larger, in the transcript-height bubble. */
@@ -104,7 +108,7 @@
 	let hintH = $state(0);
 	// A hovered selection unrolls over the reply, and past it when the reply is short or gone.
 	let peekH = $state(0);
-	type Drawn = { headW: number; headH: number; bubbleH: number; bubbleW: number; stripW: number; hairH: number; hairRoom: number; beardH: number; key: string };
+	type Drawn = { headW: number; headH: number; bubbleH: number; bubbleW: number; stripW: number; hair: HairRoom; hairRoom: HairRoom; beardH: number; key: string };
 	let sent: Drawn | null = null;
 	let shrinkTimer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
@@ -115,10 +119,10 @@
 			// The hints are as wide as the bar at most.
 			bubbleW: showBubble ? barW : d.barW,
 			stripW: inStrip ? Math.ceil(stripW) : 0,
-			hairH: showHair ? hairAbove(d.pillW) : 0,
+			hair: showHair ? hairRoom : NO_HAIR,
 			hairRoom,
 			beardH: showFace && faceState.beard !== "none" ? beardBelow(d.pillW) : 0,
-			key: `${app.settings?.eyes.size}:${app.layout.alignRight}:${app.layout.above}:${hairRoom}`,
+			key: `${app.settings?.eyes.size}:${app.layout.alignRight}:${app.layout.above}:${strip}:${side}`,
 		};
 		const dims = d;
 		clearTimeout(shrinkTimer);
@@ -126,7 +130,7 @@
 			sent = { ...drawn, headH: headRoom };
 			void app.reportShape(dims, { ...drawn, headRoom });
 		};
-		if (sent && sent.headW === next.headW && sent.headH === next.headH && sent.bubbleH === next.bubbleH && sent.bubbleW === next.bubbleW && sent.stripW === next.stripW && sent.hairH === next.hairH && sent.beardH === next.beardH && sent.key === next.key) return;
+		if (sent && sent.headW === next.headW && sent.headH === next.headH && sent.bubbleH === next.bubbleH && sent.bubbleW === next.bubbleW && sent.stripW === next.stripW && sent.hair.above === next.hair.above && sent.beardH === next.beardH && sent.key === next.key) return;
 		const same = sent !== null && sent.key === next.key;
 		// The strip's pills leave at once, so there is nothing to wait for there.
 		const shrinking = same && sent !== null && (next.headW < sent.headW || next.bubbleH < sent.bubbleH || next.bubbleW < sent.bubbleW);
@@ -180,9 +184,10 @@
 		class="stage"
 		class:right={app.layout.alignRight}
 		class:above
-		style:width="{stage.w}px"
+		style:width="{stage.w - side}px"
 		style:height="{stage.h}px"
 		style:--strip="{strip}px"
+		style:--side="{side}px"
 		style:--chips="{strip - STRIP}px"
 		style:--gap="{strip + headH + GAP}px"
 		style:--bubble-max="{bubbleMax}px"
@@ -191,7 +196,7 @@
 		<Head {app} open={barOpen} height={headH} width={barW} />
 		{#if showHair}
 			<div class="hair-anchor" style:width="{d.pillW}px" style:height="{d.pillH}px">
-				<Hair kind={faceState.hair} pillW={d.pillW} colour={colours.hair} />
+				<Hair kind={faceState.hair} pillW={d.pillW} colour={colours.hair} behind={barOpen} />
 			</div>
 		{/if}
 		{#if showFace}
@@ -275,12 +280,18 @@
 	   the pill (outside Windows) still shows the pill. */
 	.stage {
 		position: fixed;
+		/* Its own stacking context, so the back hair (z-index -1) sits behind the pill and no further. */
+		isolation: isolate;
 		top: 0;
 		left: 0;
+		/* Long hair's room past the pill's outer side: the window is that much wider. */
+		margin-left: var(--side);
 	}
 	.stage.right {
 		left: auto;
 		right: 0;
+		margin-left: 0;
+		margin-right: var(--side);
 	}
 	.stage.above {
 		top: auto;
@@ -327,10 +338,12 @@
 	}
 	.above .strip {
 		top: auto;
-		bottom: 0;
+		bottom: var(--chips);
 	}
 	.bubbles {
 		position: absolute;
+		/* Over long hair that falls past the pill. */
+		z-index: 3;
 		top: var(--gap);
 		left: 0;
 		display: flex;
@@ -412,7 +425,7 @@
 	   bubble shows. Opaque, so the chat underneath doesn't read through the keys. */
 	.hint-bubble {
 		position: absolute;
-		z-index: 2;
+		z-index: 4;
 		top: var(--gap);
 		left: 0;
 		max-width: var(--bar-w);

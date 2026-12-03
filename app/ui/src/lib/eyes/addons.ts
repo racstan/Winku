@@ -187,24 +187,52 @@ export function browParts(kind: BrowId, shape: LashShape, expression: EyeState, 
 }
 
 /**
- * Hair sits on top of the pill, outside it, like hair on a head. It is drawn in its own box,
- * `HAIR_VIEW` units, as wide as the pill (92 units = the pill's width): the pill's top edge is the
- * line y = `HAIR_VIEW.top`, and the hair dips `HAIR_VIEW.h - HAIR_VIEW.top` units onto the pill,
- * never far enough to reach the eyebrows or eyes. The pill is a stadium (its ends are half circles
- * of radius 28 units), so the hair hugs its curve at the sides. Hair has no area limit of the
- * pill's own: it may rise up to `HAIR_VIEW.top` units above it, and the window's strip above the
- * pill grows to hold it (stage.ts `stripFor`).
+ * Hair is drawn in its own box in pill units (the pill is 92 units wide, x 0 to 92): the pill's
+ * top edge is the line y = `HAIR_VIEW.top` and its bottom edge y = `HAIR_VIEW.top + HAIR_VIEW.pill`.
+ * Short styles sit on top of the pill like hair on a head, hugging its curve at the sides and
+ * coming a little way onto it; bangs fall over the forehead to just above the brows, never to the
+ * eyes. Long styles also fall down both sides of the pill and past its bottom edge, up to
+ * `HAIR_VIEW.side` units past each side and `HAIR_VIEW.below` units below. The pill is a stadium
+ * (its ends are half circles of radius 28 units). The `back` shapes are drawn behind the pill and
+ * everything else in front of it, so the hair frames the face. The window grows to hold it
+ * (stage.ts `stripFor`, `sideFor`).
  */
-export const HAIR_VIEW = { w: 92, h: 49, top: 40 } as const;
+export const HAIR_VIEW = { w: 92, top: 40, pill: 56, side: 12, below: 30 } as const;
+
+/** The whole hair box as an SVG viewBox: from `x` (past the pill's left side), `w` by `h`. */
+export const HAIR_BOX = { x: -HAIR_VIEW.side, w: HAIR_VIEW.w + 2 * HAIR_VIEW.side, h: HAIR_VIEW.top + HAIR_VIEW.pill + HAIR_VIEW.below } as const;
+
+/** How far each style reaches, in units: past the pill's sides, below its bottom edge, and down
+ * onto the pill in its middle (where the brows and eyes are). Tested against the shapes. */
+export const HAIR_REACH: Record<HairId, { side: number; below: number; onto: number }> = {
+	none: { side: 0, below: 0, onto: 0 },
+	tuft: { side: 0, below: 0, onto: 4 },
+	bangs: { side: 0, below: 0, onto: 10.6 },
+	bun: { side: 0, below: 0, onto: 3.5 },
+	curly: { side: 0, below: 0, onto: 6.5 },
+	spiky: { side: 0, below: 0, onto: 3.5 },
+	swept: { side: 0, below: 0, onto: 6.5 },
+	sidebangs: { side: 8, below: 0, onto: 10.6 },
+	bob: { side: 10, below: 12, onto: 10.6 },
+	long: { side: 11, below: 30, onto: 4.5 },
+	waves: { side: 12, below: 30, onto: 5.5 },
+	ponytail: { side: 12, below: 30, onto: 3.5 },
+	pigtails: { side: 12, below: 24, onto: 4 },
+};
 
 /** How far the hair rises above the pill's top edge, px, for a pill `pillW` px wide. */
 export function hairAbove(pillW: number): number {
 	return Math.ceil((pillW * HAIR_VIEW.top) / HAIR_VIEW.w);
 }
 
-/** How far the hair comes down onto the pill, px. */
-export function hairOverlap(pillW: number): number {
-	return (pillW * (HAIR_VIEW.h - HAIR_VIEW.top)) / HAIR_VIEW.w;
+/** How far a style reaches past the pill's sides, px (0 for the short styles). */
+export function hairSide(kind: HairId, pillW: number): number {
+	return Math.ceil((pillW * HAIR_REACH[kind].side) / HAIR_VIEW.w);
+}
+
+/** How far a style hangs below the pill's bottom edge, px (0 for the short styles). */
+export function hairBelow(kind: HairId, pillW: number): number {
+	return Math.ceil((pillW * HAIR_REACH[kind].below) / HAIR_VIEW.w);
 }
 
 /** The pill's top edge at `x` (units), as y in the hair box: flat in the middle, curving down at the ends. */
@@ -226,6 +254,8 @@ export interface HairArtwork {
 	/** Soft light sheen lines. */
 	shines: string[];
 	tie: { path: string; highlight: string } | null;
+	/** More ties without a highlight (pigtails). */
+	ties?: string[];
 	/** False for shapes that overlap into one silhouette (curls): no edge line between them. */
 	outline?: boolean;
 }
@@ -272,7 +302,15 @@ function circle(cx: number, cy: number, r: number): string {
 
 const circles = (list: [number, number, number][]) => list.map(([x, y, r]) => circle(x, y, r));
 
-/** Hair as SVG in the `HAIR_VIEW` box: back locks, main fills, strands, shines, and a bun's tie. */
+/** The same path mirrored left to right across the pill's middle. Only for paths made of
+ * M, L, C and Q commands and coordinate pairs. */
+function mirror(d: string): string {
+	let i = 0;
+	return d.replace(/-?\d+(\.\d+)?/g, (n) => (i++ % 2 === 0 ? String(f(HAIR_VIEW.w - Number(n))) : n));
+}
+const both = (d: string) => [d, mirror(d)];
+
+/** Hair as SVG in the `HAIR_BOX`: back locks (behind the pill), main fills, strands, shines, and a tie. */
 export function hairShapes(kind: HairId): HairArtwork {
 	switch (kind) {
 		case "tuft":
@@ -294,13 +332,13 @@ export function hairShapes(kind: HairId): HairArtwork {
 				fills: [
 					`${dome(10, 0.62)}${fringe(
 						[
-							[74, 47.5],
-							[60, 48.8],
-							[46, 48],
-							[32, 48.8],
-							[18, 47.5],
+							[75, 48.6],
+							[61, 50.4],
+							[46, 50],
+							[31, 50.4],
+							[17, 48.6],
 						],
-						8,
+						8.5,
 					)}`,
 				],
 				strands: ["M 46 12 Q 44 26 46 42", "M 32 15 Q 27 28 30 42", "M 60 15 Q 65 28 62 42", "M 20 22 Q 15 33 16 42", "M 72 22 Q 77 33 76 42"],
@@ -393,6 +431,81 @@ export function hairShapes(kind: HairId): HairArtwork {
 				strands: ["M 16 30 C 26 16 44 11 64 15", "M 22 40 C 32 26 50 22 72 27", "M 32 44 C 44 34 60 32 78 36"],
 				shines: ["M 18 20 C 25 11.5 36 7.5 47 8", "M 54 10 Q 63 11.5 70 16"],
 				tie: null,
+			};
+		case "sidebangs":
+			// A long fringe swept from a part on the right down across the forehead to the left
+			// side, ending just past the pill's edge; short hair behind.
+			return {
+				back: ["M 46 10 C 14 10 -6 30 -6 58 C -6 70 -3 78 0 82 L 92 82 C 95 78 98 70 98 58 C 98 30 78 10 46 10 Z"],
+				fills: [
+					"M 64 12 C 84 14 97 34 93 60 C 91 53 87 49 81 47 C 76 45.6 71 45 66 45 C 53 46 40 48 29 50.4 C 19 52.6 11 57.6 5 65 C 1 69.5 -2.5 74 -4 78 C -7.5 64 -6 44 2 30 C 12 16 36 10 64 12 Z",
+				],
+				strands: ["M 62 14 C 46 22 26 36 10 58", "M 70 18 C 56 28 40 40 22 50", "M 54 14 C 36 20 18 34 4 54"],
+				shines: ["M 16 26 C 26 18 40 14 54 14"],
+				tie: null,
+			};
+		case "bob": {
+			// A chin-length bob with a blunt fringe; the ends curl in just under the pill.
+			return {
+				back: ["M 46 10 C 15 10 -9 30 -10 62 C -11 82 -7 98 0 104 C 9 108 17 104 20 100 L 72 100 C 75 104 83 108 92 104 C 99 98 103 82 102 62 C 101 30 77 10 46 10 Z"],
+				fills: [
+					"M -3 70 C -7 36 13 13 46 13 C 79 13 99 36 95 70 C 93 61 89 54 83 50.2 Q 64 49 46 50.4 Q 28 49 9 50.2 C 3 54 -1 61 -3 70 Z",
+					...both("M -1 56 C -9 70 -10 90 -3 101 C 1 106 8 106 12 102 C 7 97 5 90 5 82 C 5 72 7 63 12 55 Z"),
+				],
+				strands: ["M 46 14 L 46 49", "M 30 16 Q 24 32 22 49", "M 62 16 Q 68 32 70 49", ...both("M 2 62 Q -3 80 3 98")],
+				shines: ["M 20 22 C 27 16 36 14.5 44 14.5", ...both("M -4 68 Q -5 80 -2 90")],
+				tie: null,
+			};
+		}
+		case "long": {
+			// Long straight hair with a centre part, falling past the pill on both sides.
+			return {
+				back: ["M 46 8 C 19 8 -5 23 -7 52 L -11 118 Q -6 124 2 122 Q 9 126 16 121 L 76 121 Q 83 126 90 122 Q 98 124 103 118 L 99 52 C 97 23 73 8 46 8 Z"],
+				fills: [
+					"M 3 66 C -1 40 16 12 46 12 C 76 12 93 40 89 66 C 85 56 80 50 74 47.5 C 64 44 53 44.4 46 42.6 C 39 44.4 28 44 18 47.5 C 12 50 7 56 3 66 Z",
+					...both("M 3 49 C -3 64 -4 84 -2 104 C -1 112 1 119 3 125 C 7 118 9 108 9 98 C 10 85 12 67 17 52 Z"),
+				],
+				strands: ["M 46 13 L 46 42", "M 40 14 C 30 20 22 32 18 46", "M 52 14 C 62 20 70 32 74 46", ...both("M 4 58 C 1 76 1 98 4 118")],
+				shines: ["M 22 24 C 27 17 35 14 42 13.6", "M 70 24 C 65 17 57 14 50 13.6", ...both("M -1 66 C -2 80 -2 92 -1 102")],
+				tie: null,
+			};
+		}
+		case "waves": {
+			// Long waves with a side part: soft S-curves down both sides and past the pill.
+			return {
+				back: ["M 46 8 C 18 8 -6 24 -8 52 C -12 64 -4 74 -9 86 C -12 98 -4 108 -8 120 C 3 126 15 123 22 119 L 70 119 C 77 123 89 126 100 120 C 96 108 104 98 101 86 C 96 74 104 64 100 52 C 98 24 74 8 46 8 Z"],
+				fills: [
+					"M 4 64 C -2 38 14 11 44 11 C 74 11 94 36 88 64 C 86 54 80 48 70 45 C 58 42 44 43 34 44.4 C 26 45.4 16 48 10 54 C 7 57 5 60 4 64 Z",
+					...both("M 4 51 C -4 61 4 70 -2 80 C -8 90 2 100 -4 110 C -2 116 1 120 5 124 C 10 113 4 104 8 94 C 12 84 6 76 10 66 C 12 60 13 56 15 51 Z"),
+				],
+				strands: ["M 34 12 C 30 22 24 34 22 44", "M 40 12 C 52 20 64 30 74 44", ...both("M 3 58 C -2 66 4 74 0 82 C -4 92 3 100 -1 110")],
+				shines: ["M 16 26 C 22 17 32 13 40 12.4", ...both("M -4 70 C -6 76 -4 80 -6 86")],
+				tie: null,
+			};
+		}
+		case "ponytail":
+			// Sleek hair pulled back to a high tie, the tail falling down behind the right side.
+			return {
+				back: ["M 64 14 C 82 7 101 17 103 40 C 105 60 97 76 101 96 C 103 108 99 118 91 125 C 93 112 89 100 87 88 C 85 70 91 52 85 36 C 81 26 73 21 66 23 Z"],
+				fills: [`${dome(16, 0.5)} ${hairline(3.5)}`],
+				strands: ["M 18 40 Q 34 22 64 17", "M 30 41 Q 44 26 66 19", "M 76 40 Q 76 28 70 20", "M 92 40 C 96 58 92 78 95 100", "M 97 46 C 100 62 96 80 99 104"],
+				shines: ["M 22 30 Q 34 19 52 16", "M 94 30 Q 99 40 99 52"],
+				tie: {
+					path: "M 62.4 13.4 C 64.4 10.6 69.6 10.2 71.6 12.8 C 73.2 15 72 19.6 69.6 21.8 C 67 23.6 63 22.4 62 19.6 C 61.4 17.4 61.4 15 62.4 13.4 Z",
+					highlight: "M 64.4 13.6 Q 67 12.4 69.6 13.6",
+				},
+			};
+		case "pigtails":
+			// A centre part and two tails tied at the sides, hanging down past the pill.
+			return {
+				back: both("M 8 30 C -6 30 -12 46 -11 62 C -10 80 -13 96 -7 110 C -5 116 -1 119 1 116 C 3 102 -1 88 3 74 C 5 60 5 46 12 38 Z"),
+				fills: [
+					`${dome(17, 0.5)} C 76 43 64 44 52 43.6 C 49 43.4 47 42.8 46 41.6 C 45 42.8 43 43.4 40 43.6 C 28 44 16 43 ${pt(EDGE_L, pillTopAt(EDGE_L))} Z`,
+				],
+				strands: ["M 46 18 L 46 41", "M 40 19 C 30 24 20 30 12 34", "M 52 19 C 62 24 72 30 80 34", ...both("M -4 50 C -6 70 -7 90 -3 108")],
+				shines: ["M 24 27 C 30 21 37 19 43 18.6", "M 68 27 C 62 21 55 19 49 18.6"],
+				tie: null,
+				ties: both("M 2 30.6 C 4.4 28.4 9.6 28.4 11.4 31 C 12.6 33 11.4 36.4 9 37.4 C 6.6 38.4 3 37.6 1.8 35.6 C 1 34 1 32 2 30.6 Z"),
 			};
 		default:
 			return { back: [], fills: [], strands: [], shines: [], tie: null };
