@@ -10,8 +10,12 @@
 	const uid = $props.id();
 	const shapes = $derived(hairShapes(kind));
 	const height = $derived((pillW * HAIR_VIEW.h) / HAIR_VIEW.w);
-	// Dark hair with a soft sheen, so it reads on any wallpaper; warm brown on a light face.
-	const ink = $derived(light ? { hi: "#7a5a44", lo: "#4a3426", rim: "rgb(255 255 255 / 0.5)" } : { hi: "#4d4360", lo: "#251f2e", rim: "rgb(255 255 255 / 0.3)" });
+	// Dark plum-slate hair with subtle layered shadow and sheen on dark themes; warm chestnut brown on light themes.
+	const ink = $derived(
+		light
+			? { hi: "#825e46", lo: "#4b3424", shade: "#3b281c", edge: "rgb(42 26 16 / 0.22)", strand: "rgb(36 22 14 / 0.32)" }
+			: { hi: "#524668", lo: "#221c2c", shade: "#191422", edge: "rgb(255 255 255 / 0.16)", strand: "rgb(14 10 20 / 0.42)" },
+	);
 </script>
 
 {#if kind !== "none"}
@@ -29,15 +33,22 @@
 				<stop offset="1" stop-color={ink.lo} />
 			</linearGradient>
 		</defs>
+		{#each shapes.back as d}
+			<path {d} fill={ink.shade} stroke="none" />
+		{/each}
 		{#each shapes.fills as d}
-			<path {d} fill="url(#{uid}-hair)" stroke={ink.rim} stroke-width="0.8" stroke-linejoin="round" />
+			<path {d} fill="url(#{uid}-hair)" stroke={ink.edge} stroke-width="0.45" stroke-linejoin="round" />
+		{/each}
+		{#each shapes.strands as d}
+			<path {d} fill="none" stroke={ink.strand} stroke-width="0.7" stroke-linecap="round" />
 		{/each}
 		{#if shapes.tie}
-			<ellipse cx={shapes.tie.cx} cy={shapes.tie.cy} rx={shapes.tie.rx} ry={shapes.tie.ry} fill="#ff8aa8" />
+			<path d={shapes.tie.path} fill="#ff8aa8" stroke="rgb(130 35 65 / 0.28)" stroke-width="0.35" stroke-linejoin="round" />
+			<path d={shapes.tie.highlight} fill="none" stroke="#fff" stroke-width="0.65" stroke-linecap="round" opacity="0.45" />
 		{/if}
-		{#if shapes.shine}
-			<path d={shapes.shine} fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.32" />
-		{/if}
+		{#each shapes.shines as d}
+			<path {d} fill="none" stroke="#fff" stroke-width="1" stroke-linecap="round" opacity="0.24" />
+		{/each}
 	</svg>
 {/if}
 

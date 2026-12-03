@@ -2,10 +2,10 @@
 // start and on every settings change, so a pick shows live. Settings and History follow the OS
 // colour scheme instead (`followSystemScheme`), and only note the theme and add-ons for their pill previews
 // (`applyFaceTheme`).
-import { type HairId, hairOf, type LashId, lashesOf, systemVars, type ThemeId, THEMES, themeOf, themeVars } from "./appearance.ts";
+import { type BrowId, browsOf, type HairId, hairOf, type LashId, lashesOf, systemVars, type ThemeId, THEMES, themeOf, themeVars } from "./appearance.ts";
 
 /** The theme the eyes sit on (they darken on a light face). */
-export const faceState = $state<{ theme: ThemeId; lashes: LashId; hair: HairId }>({ theme: "midnight", lashes: "none", hair: "none" });
+export const faceState = $state<{ theme: ThemeId; lashes: LashId; brows: BrowId; hair: HairId }>({ theme: "midnight", lashes: "none", brows: "none", hair: "none" });
 
 let applied: string[] = [];
 
@@ -21,18 +21,20 @@ function setVars(vars: Record<string, string>, light: boolean, name: string | nu
 }
 
 /** The main window: Winku's theme on the whole page. */
-export function applyAppearance(eyes: { theme?: string; lashes?: string; hair?: string } | undefined | null) {
+export function applyAppearance(eyes: { theme?: string; lashes?: string; brows?: string; hair?: string } | undefined | null) {
 	const id = themeOf(eyes?.theme);
 	faceState.theme = id;
 	faceState.lashes = lashesOf(eyes?.lashes);
+	faceState.brows = browsOf(eyes?.brows);
 	faceState.hair = hairOf(eyes?.hair);
 	setVars(themeVars(id), THEMES[id].light, id === "midnight" ? null : id);
 }
 
 /** Settings and History: the chosen theme, for the eyes in the pill previews only. */
-export function applyFaceTheme(eyes: { theme?: string; lashes?: string; hair?: string } | undefined | null) {
+export function applyFaceTheme(eyes: { theme?: string; lashes?: string; brows?: string; hair?: string } | undefined | null) {
 	faceState.theme = themeOf(eyes?.theme);
 	faceState.lashes = lashesOf(eyes?.lashes);
+	faceState.brows = browsOf(eyes?.brows);
 	faceState.hair = hairOf(eyes?.hair);
 }
 

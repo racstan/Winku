@@ -123,8 +123,9 @@ pub const EYE_COLOURS: [&str; 9] = [
     "level", "cyan", "lime", "amber", "pink", "violet", "white", "red", "custom",
 ];
 pub const DEFAULT_CUSTOM_COLOUR: &str = "#5EF6F0";
-/// Pet add-ons (SPEC §4): eyelash styles and hair; anything else reads as the first, "none".
+/// Pet add-ons (SPEC §4): eyelash styles, eyebrows and hair; anything else reads as the first, "none".
 pub const LASHES: [&str; 3] = ["none", "feminine", "masculine"];
+pub const BROWS: [&str; 5] = ["none", "soft", "natural", "thick", "arched"];
 pub const HAIRS: [&str; 4] = ["none", "tuft", "bangs", "bun"];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -160,6 +161,8 @@ pub struct Eyes {
     pub custom_colour: String,
     /// One of `LASHES`; anything else reads as "none".
     pub lashes: String,
+    /// One of `BROWS`; anything else reads as "none".
+    pub brows: String,
     /// One of `HAIRS`; anything else reads as "none".
     pub hair: String,
     #[serde(flatten)]
@@ -268,6 +271,9 @@ impl Eyes {
         if !LASHES.contains(&self.lashes.as_str()) {
             self.lashes = LASHES[0].into();
         }
+        if !BROWS.contains(&self.brows.as_str()) {
+            self.brows = BROWS[0].into();
+        }
         if !HAIRS.contains(&self.hair.as_str()) {
             self.hair = HAIRS[0].into();
         }
@@ -321,6 +327,7 @@ impl Default for Eyes {
             eye_colour: EYE_COLOURS[0].into(),
             custom_colour: DEFAULT_CUSTOM_COLOUR.into(),
             lashes: LASHES[0].into(),
+            brows: BROWS[0].into(),
             hair: HAIRS[0].into(),
             extra: Extra::new(),
         }
@@ -1033,7 +1040,7 @@ mod tests {
                 "sleepWhenIdle": false, "wakeOnHover": true, "wakeDistance": 48.0, "fps": 30,
                 "autoCollapse": true, "collapseSeconds": 180,
                 "theme": "midnight", "eyeColour": "level", "customColour": "#5EF6F0",
-                "lashes": "none", "hair": "none"
+                "lashes": "none", "brows": "none", "hair": "none"
             })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
@@ -1234,8 +1241,10 @@ mod tests {
     fn lashes_and_hair_are_off_by_default_and_bad_values_read_as_none() {
         let old: Settings = serde_json::from_value(json!({ "eyes": { "size": "small" } })).unwrap();
         assert_eq!(old.eyes.lashes, "none");
+        assert_eq!(old.eyes.brows, "none");
         assert_eq!(old.eyes.hair, "none");
         assert_eq!(Settings::default().eyes.lashes, "none");
+        assert_eq!(Settings::default().eyes.brows, "none");
         assert_eq!(Settings::default().eyes.hair, "none");
         for l in LASHES {
             let mut s: Settings =
@@ -1243,16 +1252,24 @@ mod tests {
             s.normalize();
             assert_eq!(s.eyes.lashes, l);
         }
+        for b in BROWS {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "brows": b } })).unwrap();
+            s.normalize();
+            assert_eq!(s.eyes.brows, b);
+        }
         for h in HAIRS {
             let mut s: Settings = serde_json::from_value(json!({ "eyes": { "hair": h } })).unwrap();
             s.normalize();
             assert_eq!(s.eyes.hair, h);
         }
-        let mut s: Settings =
-            serde_json::from_value(json!({ "eyes": { "lashes": "glam", "hair": "mullet" } }))
-                .unwrap();
+        let mut s: Settings = serde_json::from_value(
+            json!({ "eyes": { "lashes": "glam", "brows": "bushy", "hair": "mullet" } }),
+        )
+        .unwrap();
         s.normalize();
         assert_eq!(s.eyes.lashes, "none");
+        assert_eq!(s.eyes.brows, "none");
         assert_eq!(s.eyes.hair, "none");
     }
 

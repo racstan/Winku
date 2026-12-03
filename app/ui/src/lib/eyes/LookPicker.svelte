@@ -2,6 +2,9 @@
 	// Settings > Eyes > Look: the face theme and the resting eye colour, with a preview that shows
 	// the choice at once. The preview is a still pill (nothing animates here).
 	import {
+		BROW_IDS,
+		BROW_LABELS,
+		browsOf,
 		customColourOf,
 		hairOf,
 		lashesOf,
@@ -17,6 +20,7 @@
 		THEMES,
 		themeOf,
 		themeStyle,
+		type BrowId,
 		type EyeColourId,
 		type HairId,
 		type LashId,
@@ -37,7 +41,7 @@
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
 	<div class="preview" style={themeStyle(themeOf(eyes.theme), true)}>
 		<div class="pill" role="img" aria-label="Preview of the eyes with the chosen theme and colour">
-			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} lashes={lashesOf(eyes.lashes)} />
+			<Eyes expression="idle" {tint} eyeSize={30} spacing={40} lashes={lashesOf(eyes.lashes)} brows={browsOf(eyes.brows)} />
 			<Hair kind={hairOf(eyes.hair)} pillW={140} light={THEMES[themeOf(eyes.theme)].light} />
 		</div>
 		<div class="sample" aria-hidden="true">
@@ -90,8 +94,19 @@
 		<span class="title" id="lashes-label">Eyelashes</span>
 		<div class="swatches" role="radiogroup" aria-labelledby="lashes-label">
 			{#each LASH_IDS as id (id)}
-				<button type="button" role="radio" aria-checked={lashesOf(eyes.lashes) === id} class="theme" class:on={lashesOf(eyes.lashes) === id} onclick={() => onchange({ lashes: id satisfies LashId })}>
+				<button type="button" role="radio" aria-checked={lashesOf(eyes.lashes) === id} class="theme text" class:on={lashesOf(eyes.lashes) === id} onclick={() => onchange({ lashes: id satisfies LashId })}>
 					{LASH_LABELS[id]}
+				</button>
+			{/each}
+		</div>
+	</div>
+
+	<div class="block">
+		<span class="title" id="brows-label">Eyebrows</span>
+		<div class="swatches" role="radiogroup" aria-labelledby="brows-label">
+			{#each BROW_IDS as id (id)}
+				<button type="button" role="radio" aria-checked={browsOf(eyes.brows) === id} class="theme text" class:on={browsOf(eyes.brows) === id} onclick={() => onchange({ brows: id satisfies BrowId })}>
+					{BROW_LABELS[id]}
 				</button>
 			{/each}
 		</div>
@@ -101,7 +116,7 @@
 		<span class="title" id="hair-label">Hair</span>
 		<div class="swatches" role="radiogroup" aria-labelledby="hair-label">
 			{#each HAIR_IDS as id (id)}
-				<button type="button" role="radio" aria-checked={hairOf(eyes.hair) === id} class="theme" class:on={hairOf(eyes.hair) === id} onclick={() => onchange({ hair: id satisfies HairId })}>
+				<button type="button" role="radio" aria-checked={hairOf(eyes.hair) === id} class="theme text" class:on={hairOf(eyes.hair) === id} onclick={() => onchange({ hair: id satisfies HairId })}>
 					{HAIR_LABELS[id]}
 				</button>
 			{/each}
@@ -128,10 +143,10 @@
 	}
 	.pill {
 		position: relative;
-		margin-top: 36px;
+		margin-top: 38px;
 		display: grid;
 		place-items: center;
-		width: 200px;
+		width: 140px;
 		height: 84px;
 		border-radius: 999px;
 		background: radial-gradient(ellipse 72% 72% at 50% 28%, var(--face-hi), var(--face-lo));
@@ -173,6 +188,9 @@
 		color: var(--text);
 		font-size: 12.5px;
 		cursor: pointer;
+	}
+	.theme.text {
+		padding: 0 13px;
 	}
 	.theme.on {
 		border-color: var(--accent);

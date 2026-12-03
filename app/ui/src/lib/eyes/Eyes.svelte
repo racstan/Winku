@@ -9,8 +9,8 @@
 	import { Tween } from "svelte/motion";
 	import type { Motion } from "../settings.ts";
 	import { glanceFrames, holdIfSmall, saccadeFrames } from "./gaze.ts";
-	import { type LashId, onFace, THEMES, type ThemeId } from "../appearance.ts";
-	import { lashParts, type LashShape } from "./addons.ts";
+	import { type BrowId, type LashId, onFace, THEMES, type ThemeId } from "../appearance.ts";
+	import { browParts, lashParts, type LashShape } from "./addons.ts";
 	import { faceState } from "../appearance.svelte.ts";
 	import { lookFor, type EyeState } from "./look.ts";
 
@@ -40,12 +40,13 @@
 		pressure?: number;
 		/** The theme whose face the eyes sit on, when not the page's own (the gallery). */
 		theme?: ThemeId;
-		/** Eyelashes (SPEC §4, add-ons), off by default; when not given, the page's own choice. Hair
+		/** Eyelashes and eyebrows (SPEC §4, add-ons), off by default; when not given, the page's own choice. Hair
 		 * sits on top of the pill, outside the eyes: Hair.svelte. */
 		lashes?: LashId;
+		brows?: BrowId;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1, hoverStill = false, pressure = 0, theme, lashes }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1, hoverStill = false, pressure = 0, theme, lashes, brows }: Props = $props();
 
 	const uid = $props.id();
 	const rawLook = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
@@ -54,9 +55,10 @@
 		const t = theme ?? faceState.theme;
 		return THEMES[t].light ? { ...rawLook, colour: onFace(rawLook.colour, t) } : rawLook;
 	});
-	// The lashes: dark on a light face, a soft light colour on a dark one.
+	// The lashes and eyebrows: dark on a light face, a soft light colour on a dark one.
 	const lightFace = $derived(THEMES[theme ?? faceState.theme].light);
 	const lashKind = $derived(lashes ?? faceState.lashes);
+	const browKind = $derived(brows ?? faceState.brows);
 	const lashInk = $derived(lightFace ? "#2b2433" : "#f3eefc");
 	const lashShapeOf = (side: number): LashShape => {
 		const s = shapeOf(side);
@@ -589,7 +591,7 @@
 						{#if lashKind !== "none"}
 							{@const parts = lashParts(lashKind, lashShapeOf(side), bodyY)}
 							<svg class="lashes" viewBox="0 0 108 108" width={box} height={box} aria-hidden="true">
-								<g transform={side === 1 ? "translate(108 0) scale(-1 1)" : undefined} style:fill={lashInk} style:stroke={lashInk} stroke-linecap="round" opacity="0.85">
+								<g transform={side === 1 ? "translate(108 0) scale(-1 1)" : undefined} style:fill={lashInk} style:stroke={lashInk} stroke-linecap="round" opacity="0.88">
 									{#each parts.fills as d}<path {d} stroke="none" />{/each}
 									{#each parts.strokes as l}<path d={l.d} fill="none" stroke-width={l.width} />{/each}
 								</g>
@@ -597,6 +599,30 @@
 						{/if}
 					</div>
 				</div>
+				{#if browKind !== "none"}
+					{@const brow = browParts(browKind, lashShapeOf(side), expression, side)}
+					{#if brow.d}
+						<div
+							class="brow-slot"
+							style:left="{side === 0 ? 0 : spacing}px"
+							style:width="{box}px"
+							style:height="{box}px"
+							style:transform="scale({look.scales?.[side] ?? look.scale})"
+						>
+							<svg class="brows" viewBox="0 0 108 108" width={box} height={box} aria-hidden="true">
+								<g transform={side === 1 ? "translate(108 0) scale(-1 1)" : undefined}>
+									<g
+										class="brow-pose"
+										style:transform="translateY({brow.dy}px) rotate({brow.angle}deg)"
+										style:transform-origin="54px 6px"
+									>
+										<path d={brow.d} fill={lashInk} opacity="0.9" />
+									</g>
+								</g>
+							</svg>
+						</div>
+					{/if}
+				{/if}
 			{/each}
 		</div>
 		</div>
@@ -640,10 +666,17 @@
 	.still .shine {
 		transition: none;
 	}
-	.eye {
+	.eye,
+	.brow-slot {
 		position: absolute;
 		top: 0;
 		will-change: transform;
+		transition: transform 260ms ease;
+	}
+	.brow-slot {
+		pointer-events: none;
+	}
+	.brow-pose {
 		transition: transform 260ms ease;
 	}
 	.blinker {
@@ -656,8 +689,9 @@
 		display: block;
 		overflow: visible;
 	}
-	/* The lashes sit over the eye and don't take the pointer. */
-	svg.lashes {
+	/* The lashes and brows sit over the eye and don't take the pointer. */
+	svg.lashes,
+	svg.brows {
 		position: absolute;
 		top: 0;
 		left: 0;
@@ -668,7 +702,9 @@
 		transform-origin: 50% 50%;
 	}
 	.slow .pair,
-	.slow .eye {
+	.slow .eye,
+	.slow .brow-slot,
+	.slow .brow-pose {
 		transition-duration: var(--slow);
 		transition-timing-function: cubic-bezier(0.3, 0.7, 0.4, 1);
 	}
@@ -679,6 +715,8 @@
 	}
 	.still .pair,
 	.still .eye,
+	.still .brow-slot,
+	.still .brow-pose,
 	.still svg {
 		transition: none;
 	}

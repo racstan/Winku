@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+	BROW_IDS,
+	BROW_LABELS,
+	browsOf,
 	contrast,
 	customColourOf,
 	darkenFor,
@@ -22,9 +25,9 @@ import {
 	themeVars,
 } from "../src/lib/appearance.ts";
 import { defaultSettings } from "../src/lib/defaults.ts";
-import { HAIR_VIEW, hairAbove, hairOverlap, hairShapes, lashParts, pillTopAt } from "../src/lib/eyes/addons.ts";
+import { browParts, HAIR_VIEW, hairAbove, hairOverlap, hairShapes, lashParts, pillTopAt } from "../src/lib/eyes/addons.ts";
 import { SIZES, STRIP, shapesFor } from "../src/main/stage.ts";
-import { TINTS } from "../src/lib/eyes/look.ts";
+import { SHAKE_STATES, TINTS } from "../src/lib/eyes/look.ts";
 
 describe("resting tint", () => {
 	test("by thinking level is today's behaviour and the default", () => {
@@ -135,25 +138,35 @@ describe("Settings and History follow the OS scheme, not the theme", () => {
 	});
 });
 
-describe("add-ons (lashes and hair)", () => {
+describe("add-ons (lashes, eyebrows and hair)", () => {
 	test("off by default, and an unknown value reads as none", () => {
 		expect(defaultSettings().eyes.lashes).toBe("none");
+		expect(defaultSettings().eyes.brows).toBe("none");
 		expect(defaultSettings().eyes.hair).toBe("none");
 		expect(lashesOf("glam")).toBe("none");
 		expect(lashesOf(null)).toBe("none");
+		expect(browsOf("bushy")).toBe("none");
+		expect(browsOf(undefined)).toBe("none");
 		expect(hairOf("mullet")).toBe("none");
 		expect(hairOf(undefined)).toBe("none");
 		for (const id of LASH_IDS) expect(lashesOf(id)).toBe(id);
+		for (const id of BROW_IDS) expect(browsOf(id)).toBe(id);
 		for (const id of HAIR_IDS) expect(hairOf(id)).toBe(id);
 	});
 	test("the ids match the settings the shell accepts", () => {
 		expect([...LASH_IDS]).toEqual(["none", "feminine", "masculine"]);
+		expect([...BROW_IDS]).toEqual(["none", "soft", "natural", "thick", "arched"]);
 		expect([...HAIR_IDS]).toEqual(["none", "tuft", "bangs", "bun"]);
+		for (const id of BROW_IDS) expect(BROW_LABELS[id]).toBeTruthy();
 	});
-	test("lashes draw on open, happy and closed eyes, never on hearts or spirals", () => {
+	test("lashes draw tapered fills on open, happy and closed eyes, never on hearts or spirals", () => {
 		for (const shape of ["rect", "arc", "closed"] as const) {
-			expect(lashParts("feminine", shape).fills).toHaveLength(3);
-			expect(lashParts("masculine", shape).strokes).toHaveLength(2);
+			const fem = lashParts("feminine", shape);
+			const masc = lashParts("masculine", shape);
+			expect(fem.fills).toHaveLength(3);
+			expect(fem.strokes).toHaveLength(0);
+			expect(masc.fills).toHaveLength(2);
+			expect(masc.strokes).toHaveLength(0);
 		}
 		for (const shape of ["heart", "spiral"] as const) {
 			for (const kind of ["feminine", "masculine"] as const) {
@@ -165,20 +178,50 @@ describe("add-ons (lashes and hair)", () => {
 		expect(none.fills.length + none.strokes.length).toBe(0);
 	});
 	test("lash coordinates are numbers and stay near the eye box", () => {
-		for (const shape of ["rect", "arc", "closed"] as const) {
-			const p = lashParts("feminine", shape);
-			for (const d of p.fills) {
-				expect(d).not.toContain("NaN");
-				for (const n of d.match(/-?\d+(\.\d+)?/g) ?? []) expect(Math.abs(Number(n))).toBeLessThan(130);
+		for (const kind of ["feminine", "masculine"] as const) {
+			for (const shape of ["rect", "arc", "closed"] as const) {
+				const p = lashParts(kind, shape);
+				for (const d of p.fills) {
+					expect(d).not.toContain("NaN");
+					for (const n of d.match(/-?\d+(\.\d+)?/g) ?? []) expect(Math.abs(Number(n))).toBeLessThan(130);
+				}
 			}
 		}
 	});
+	test("eyebrows draw clean paths for every style and track mood expressions", () => {
+		expect(browParts("none", "rect", "idle").d).toBeNull();
+		for (const kind of ["soft", "natural", "thick", "arched"] as const) {
+			const b = browParts(kind, "rect", "idle");
+			expect(b.d).toBeTruthy();
+			expect(b.d).not.toContain("NaN");
+			for (const n of b.d!.match(/-?\d+(\.\d+)?/g) ?? []) {
+				expect(Number(n)).toBeGreaterThanOrEqual(0);
+				expect(Number(n)).toBeLessThanOrEqual(108);
+			}
+		}
+		const angry = browParts("natural", "rect", "angry");
+		const sad = browParts("natural", "rect", "sad");
+		const happy = browParts("natural", "arc", "happy");
+		const sleeping = browParts("natural", "closed", "sleeping");
+		expect(angry.angle).toBeGreaterThan(0);
+		expect(angry.dy).toBeGreaterThan(0);
+		expect(sad.angle).toBeLessThan(0);
+		expect(happy.dy).toBeGreaterThan(10);
+		expect(sleeping.dy).toBeGreaterThan(15);
+		// Shake stages keep both eyebrows mirror-image symmetric.
+		for (const state of SHAKE_STATES) {
+			const shape = state === "overloaded" || state === "dazed" ? "spiral" : "rect";
+			expect(browParts("thick", shape, state, 0)).toEqual(browParts("thick", shape, state, 1));
+		}
+	});
 	test("hair sits on top of the pill: each style draws, none draws nothing, and it fits the room above", () => {
-		expect(hairShapes("none").fills.length).toBe(0);
+		const none = hairShapes("none");
+		expect(none.fills.length + none.back.length + none.strands.length + none.shines.length).toBe(0);
+		expect(none.tie).toBeNull();
 		for (const kind of ["tuft", "bangs", "bun"] as const) {
 			const h = hairShapes(kind);
 			expect(h.fills.length).toBeGreaterThan(0);
-			for (const d of h.fills) {
+			for (const d of [...h.back, ...h.fills, ...h.strands, ...h.shines, ...(h.tie ? [h.tie.path, h.tie.highlight] : [])]) {
 				expect(d).not.toContain("NaN");
 				// Every point stays inside the hair box (the arc flags and radii are small numbers too).
 				for (const n of d.match(/-?\d+(\.\d+)?/g) ?? []) {

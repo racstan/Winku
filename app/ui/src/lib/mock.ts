@@ -14,7 +14,7 @@
 //   ?slow=1        a reply that streams for ~15 s (the CPU measurement, `bun run fps-cpu`)
 //   ?fps=15        the dot field's frame-rate cap (15, 24 or 30)
 import type { Command, ExtensionInfo, HistoryEntry, MemoryOverview, MemoryPreview, ModelInfo, ProviderInfo, TaskInfo, ThinkingLevel, TranscriptItem } from "../../../../engine/src/protocol.ts";
-import { customColourOf, eyeColourOf, hairOf, lashesOf, themeOf } from "./appearance.ts";
+import { browsOf, customColourOf, eyeColourOf, hairOf, lashesOf, themeOf } from "./appearance.ts";
 import { defaultSettings } from "./defaults.ts";
 import type { Settings } from "./settings.ts";
 import type { ShellImpl } from "./shell.ts";
@@ -136,7 +136,7 @@ export function createMockShell(): ShellImpl {
 	// ?theme=snow and ?eye=pink (or ?eye=custom&hex=ff8800) preview a theme and an eye colour.
 	const theme = themeOf(params.get("theme"));
 	const eye = eyeColourOf(params.get("eye"));
-	settings = { ...settings, eyes: { ...settings.eyes, theme, eyeColour: eye, customColour: customColourOf(`#${params.get("hex") ?? ""}`), lashes: lashesOf(params.get("lashes")), hair: hairOf(params.get("hair")) } };
+	settings = { ...settings, eyes: { ...settings.eyes, theme, eyeColour: eye, customColour: customColourOf(`#${params.get("hex") ?? ""}`), lashes: lashesOf(params.get("lashes")), brows: browsOf(params.get("brows")), hair: hairOf(params.get("hair")) } };
 	// ?left puts the pill on the left half of the screen, ?low in the lower part.
 	const layout = { alignRight: !params.has("left"), above: params.has("low"), room: !params.has("noroom") };
 	let hasKey = !params.has("connect");

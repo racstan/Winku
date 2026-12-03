@@ -12,13 +12,19 @@ export type EyeColourId = (typeof EYE_COLOUR_IDS)[number];
 // Pet add-ons (SPEC §4): off by default, an unknown value reads as "none".
 export const LASH_IDS = ["none", "feminine", "masculine"] as const;
 export type LashId = (typeof LASH_IDS)[number];
+export const BROW_IDS = ["none", "soft", "natural", "thick", "arched"] as const;
+export type BrowId = (typeof BROW_IDS)[number];
 export const HAIR_IDS = ["none", "tuft", "bangs", "bun"] as const;
 export type HairId = (typeof HAIR_IDS)[number];
 export const LASH_LABELS: Record<LashId, string> = { none: "None", feminine: "Feminine", masculine: "Masculine" };
+export const BROW_LABELS: Record<BrowId, string> = { none: "None", soft: "Soft", natural: "Natural", thick: "Thick", arched: "Arched" };
 export const HAIR_LABELS: Record<HairId, string> = { none: "None", tuft: "Tuft", bangs: "Bangs", bun: "Bun" };
 
 export function lashesOf(id: string | undefined | null): LashId {
 	return (LASH_IDS as readonly string[]).includes(id ?? "") ? (id as LashId) : "none";
+}
+export function browsOf(id: string | undefined | null): BrowId {
+	return (BROW_IDS as readonly string[]).includes(id ?? "") ? (id as BrowId) : "none";
 }
 export function hairOf(id: string | undefined | null): HairId {
 	return (HAIR_IDS as readonly string[]).includes(id ?? "") ? (id as HairId) : "none";

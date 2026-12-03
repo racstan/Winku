@@ -8,7 +8,7 @@
 	import { faceState } from "../lib/appearance.svelte.ts";
 	import Player from "./Player.svelte";
 	import { type EyeState, lidFor, TINTS } from "../lib/eyes/look.ts";
-	import { hairOf, lashesOf, EYE_COLOUR_LABELS, HAIR_IDS, HAIR_LABELS, LASH_IDS, LASH_LABELS, type HairId, type LashId, FIXED_COLOURS, THEME_IDS, THEMES, themeStyle, type ThemeId } from "../lib/appearance.ts";
+	import { BROW_IDS, BROW_LABELS, browsOf, hairOf, lashesOf, EYE_COLOUR_LABELS, HAIR_IDS, HAIR_LABELS, LASH_IDS, LASH_LABELS, type BrowId, type HairId, type LashId, FIXED_COLOURS, THEME_IDS, THEMES, themeStyle, type ThemeId } from "../lib/appearance.ts";
 	import "../lib/theme.css";
 
 	const animate = new URLSearchParams(location.search).has("animate");
@@ -63,13 +63,15 @@
 	const LEVELS = Object.keys(TINTS) as ThinkingLevel[];
 	const CONTEXT = [0, 20, 50, 80, 100];
 
-	// Add-ons: one pick for every tile below (?lashes=feminine&hair=bun also sets it).
+	// Add-ons: one pick for every tile below (?lashes=feminine&brows=natural&hair=bun also sets it).
 	const params = new URLSearchParams(location.search);
 	let lashes = $state<LashId>(lashesOf(params.get("lashes")));
+	let brows = $state<BrowId>(browsOf(params.get("brows")));
 	let hair = $state<HairId>(hairOf(params.get("hair")));
 	// The sequence player's eyes read the page's own choice.
 	$effect(() => {
 		faceState.lashes = lashes;
+		faceState.brows = brows;
 		faceState.hair = hair;
 	});
 	// The sequence player's eyes read the page's own choice.
@@ -79,7 +81,7 @@
 {#snippet face(state: EyeState, tint: string, lid: number, label: string, theme?: ThemeId)}
 	<figure>
 		<div class="pill">
-			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} {lashes} />
+			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} {lashes} {brows} />
 			<Hair kind={hair} pillW={140} light={THEMES[theme ?? "midnight"].light} />
 		</div>
 		<figcaption>{label}</figcaption>
@@ -95,6 +97,12 @@
 			<span>Eyelashes</span>
 			{#each LASH_IDS as id (id)}
 				<button type="button" role="radio" aria-checked={lashes === id} class:on={lashes === id} onclick={() => (lashes = id)}>{LASH_LABELS[id]}</button>
+			{/each}
+		</div>
+		<div class="picks" role="radiogroup" aria-label="Eyebrows">
+			<span>Eyebrows</span>
+			{#each BROW_IDS as id (id)}
+				<button type="button" role="radio" aria-checked={brows === id} class:on={brows === id} onclick={() => (brows = id)}>{BROW_LABELS[id]}</button>
 			{/each}
 		</div>
 		<div class="picks" role="radiogroup" aria-label="Hair">
