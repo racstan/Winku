@@ -187,11 +187,13 @@ Owned by the shell (`app/src-tauri/src/settings.rs`); the TypeScript mirror is `
             "theme": "midnight",                                    // midnight | graphite | snow | ocean | rose | forest; unknown reads as midnight
             "eyeColour": "level",                                   // level | cyan | lime | amber | pink | violet | white | red | custom
             "customColour": "#5EF6F0",                              // #RRGGBB, used when eyeColour is custom; bad reads as default
-            "lashes": "none",                                       // none | feminine | masculine; unknown reads as none
-            "brows": "none",                                        // none | soft | natural | thick | arched; unknown reads as none
-            "hair": "none",                                         // none | tuft | bangs | bun; unknown reads as none
             "autoCollapse": true,                                   // fold the open bar to the pill after collapseMinutes idle
             "collapseMinutes": 3 },                                 // 1-30; out of range reads as 3
+  "appearance": { "hair": "none", "hairColour": "#5B3B2C",      // hair: none | tuft | bangs | bun | curly | spiky | swept (SPEC §4 Appearance)
+                  "mustache": "none", "mustacheColour": null,       // none | classic | handlebar | pencil | walrus; colour null = the hair colour
+                  "beard": "none", "beardColour": null,             // none | stubble | goatee | chinstrap | full; colour null = the hair colour
+                  "lashes": "none", "lashColour": null,             // none | feminine | masculine; colour null = automatic for the theme
+                  "brows": "none", "browColour": null },            // none | soft | natural | thick | arched; colour null = automatic. Unknown styles read as none, bad colours as the default; old eyes.lashes/brows/hair move here on load
   "voice": { "stt": "moonshine-base", "tts": "supertonic", "ttsVoice": 5, "ttsSteps": 8, "ttsSpeed": 1.05, "osVoice": null, "reply": "mirror", "say": "enough", "listeningPaused": false },
   "search": { "provider": "off", "searxngUrl": "http://localhost:8080" },   // sent to the engine as search; unknown provider reads as off (the default: none chosen), a non-http(s) address as the default; a file without it loads as brave when a Brave key is saved
   "memory": { "recall": true, "tidy": true, "learn": true },   // sent to the engine as memoryRecall / memoryTidy / memoryLearn
