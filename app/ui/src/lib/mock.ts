@@ -14,10 +14,10 @@
 //   ?slow=1        a reply that streams for ~15 s (the CPU measurement, `bun run fps-cpu`)
 //   ?fps=15        the dot field's frame-rate cap (15, 24 or 30)
 import type { Command, ExtensionInfo, HistoryEntry, MemoryOverview, MemoryPreview, ModelInfo, ProviderInfo, TaskInfo, ThinkingLevel, TranscriptItem } from "../../../../engine/src/protocol.ts";
-import { browsOf, customColourOf, eyeColourOf, hairOf, lashesOf, themeOf } from "./appearance.ts";
+import { appearanceOf, customColourOf, eyeColourOf, themeOf } from "./appearance.ts";
 import { defaultSettings } from "./defaults.ts";
 import type { Settings } from "./settings.ts";
-import type { ShellImpl } from "./shell.ts";
+import type { Shape, ShellImpl } from "./shell.ts";
 
 type Handler = (payload: unknown) => void;
 
@@ -118,6 +118,20 @@ const SAID = "Press Windows, Shift and S, then drag over the part you want. It l
 const REPLY =
 	"Sure. Press **Win+Shift+S**, drag over the area, and the capture lands on your clipboard. Paste it into Paint or any chat window to save or share it.";
 
+/** The window region as a CSS clip on the stage (shapes are in window px; the stage sits `side`
+ * px in from the window's left edge when the pill is on the left). */
+function clipToShapes({ side = 0, shapes }: { side?: number; shapes: Shape[] }, alignRight: boolean) {
+	const stage = document.querySelector<HTMLElement>(".stage");
+	if (!stage) return;
+	const dx = alignRight ? 0 : side;
+	const rect = ({ x, y, w, h, r = 0 }: Shape) => {
+		const q = Math.min(r, w / 2, h / 2);
+		const [l, t] = [x - dx, y];
+		return `M ${l + q} ${t} H ${l + w - q} A ${q} ${q} 0 0 1 ${l + w} ${t + q} V ${t + h - q} A ${q} ${q} 0 0 1 ${l + w - q} ${t + h} H ${l + q} A ${q} ${q} 0 0 1 ${l} ${t + h - q} V ${t + q} A ${q} ${q} 0 0 1 ${l + q} ${t} Z`;
+	};
+	stage.style.clipPath = `path(nonzero, "${shapes.map(rect).join(" ")}")`;
+}
+
 export function createMockShell(): ShellImpl {
 	const handlers = new Map<string, Set<Handler>>();
 	const emit = (event: string, payload: unknown) => {
@@ -136,7 +150,13 @@ export function createMockShell(): ShellImpl {
 	// ?theme=snow and ?eye=pink (or ?eye=custom&hex=ff8800) preview a theme and an eye colour.
 	const theme = themeOf(params.get("theme"));
 	const eye = eyeColourOf(params.get("eye"));
-	settings = { ...settings, eyes: { ...settings.eyes, theme, eyeColour: eye, customColour: customColourOf(`#${params.get("hex") ?? ""}`), lashes: lashesOf(params.get("lashes")), brows: browsOf(params.get("brows")), hair: hairOf(params.get("hair")) } };
+	settings = { ...settings, eyes: { ...settings.eyes, theme, eyeColour: eye, customColour: customColourOf(`#${params.get("hex") ?? ""}`) } };
+	// ?hair=bun&hairhex=d8b46a&mustache=handlebar&beard=full&lashes=feminine&brows=arched previews Appearance.
+	const hex = (k: string) => (params.has(k) ? `#${params.get(k)}` : null);
+	settings = {
+		...settings,
+		appearance: appearanceOf({ hair: params.get("hair"), hairColour: hex("hairhex"), mustache: params.get("mustache"), mustacheColour: hex("mustachehex"), beard: params.get("beard"), beardColour: hex("beardhex"), lashes: params.get("lashes"), lashColour: hex("lashhex"), brows: params.get("brows"), browColour: hex("browhex") }),
+	};
 	// ?left puts the pill on the left half of the screen, ?low in the lower part.
 	const layout = { alignRight: !params.has("left"), above: params.has("low"), room: !params.has("noroom") };
 	let hasKey = !params.has("connect");
@@ -551,6 +571,7 @@ export function createMockShell(): ShellImpl {
 						memory: ["memory"],
 						actions: ["actions"],
 						keys: ["hotkeys", "leaderKey"],
+						appearance: ["appearance"],
 						app: ["launchAtLogin", "updates"],
 					};
 					const thinking = <T extends { thinking: ThinkingLevel } | null | undefined>(m: T) => (m ? { ...m, thinking: "medium" as ThinkingLevel } : m);
@@ -691,8 +712,12 @@ export function createMockShell(): ShellImpl {
 					return undefined as T;
 				case "now_line":
 					return { app: "Code.exe", windowTitle: "main.rs - winku" } as T;
-				case "window_layout":
 				case "window_shape":
+					// ?clip cuts the page to the shapes, as Windows' window region does (window.rs
+					// `set_shape`), so anything the real window would cut off is cut off here too.
+					if (params.has("clip")) clipToShapes(args as { side?: number; shapes: Shape[] }, layout.alignRight);
+					return layout as T;
+				case "window_layout":
 					return layout as T;
 				default:
 					return undefined as T;

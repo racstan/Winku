@@ -9,7 +9,7 @@
 	import { Tween } from "svelte/motion";
 	import type { Motion } from "../settings.ts";
 	import { glanceFrames, holdIfSmall, saccadeFrames } from "./gaze.ts";
-	import { type BrowId, type LashId, onFace, THEMES, type ThemeId } from "../appearance.ts";
+	import { type BrowId, type LashId, onFace, partColours, THEMES, type ThemeId } from "../appearance.ts";
 	import { browParts, lashParts, type LashShape } from "./addons.ts";
 	import { faceState } from "../appearance.svelte.ts";
 	import { lookFor, type EyeState } from "./look.ts";
@@ -40,13 +40,17 @@
 		pressure?: number;
 		/** The theme whose face the eyes sit on, when not the page's own (the gallery). */
 		theme?: ThemeId;
-		/** Eyelashes and eyebrows (SPEC §4, add-ons), off by default; when not given, the page's own choice. Hair
-		 * sits on top of the pill, outside the eyes: Hair.svelte. */
+		/** Eyelashes and eyebrows (SPEC §4, Appearance), off by default; when not given, the page's own choice.
+		 * Hair, mustache and beard sit outside the eyes: Hair.svelte, FaceParts.svelte. */
 		lashes?: LashId;
 		brows?: BrowId;
+		/** `#RRGGBB` for the lashes and brows; when not given, the page's own choice (automatic: dark on a
+		 * light face, a soft light colour on a dark one). */
+		lashColour?: string | null;
+		browColour?: string | null;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1, hoverStill = false, pressure = 0, theme, lashes, brows }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, gaze = [0, 0], motion, microScale = 1, hoverStill = false, pressure = 0, theme, lashes, brows, lashColour, browColour }: Props = $props();
 
 	const uid = $props.id();
 	const rawLook = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
@@ -55,11 +59,14 @@
 		const t = theme ?? faceState.theme;
 		return THEMES[t].light ? { ...rawLook, colour: onFace(rawLook.colour, t) } : rawLook;
 	});
-	// The lashes and eyebrows: dark on a light face, a soft light colour on a dark one.
-	const lightFace = $derived(THEMES[theme ?? faceState.theme].light);
+	// The lashes and eyebrows: their own colour, or dark on a light face and a soft light colour on a dark one.
 	const lashKind = $derived(lashes ?? faceState.lashes);
 	const browKind = $derived(brows ?? faceState.brows);
-	const lashInk = $derived(lightFace ? "#2b2433" : "#f3eefc");
+	const inks = $derived(
+		partColours({ ...faceState, lashColour: lashColour === undefined ? faceState.lashColour : lashColour, browColour: browColour === undefined ? faceState.browColour : browColour }, theme ?? faceState.theme),
+	);
+	const lashInk = $derived(inks.lashes);
+	const browInk = $derived(inks.brows);
 	const lashShapeOf = (side: number): LashShape => {
 		const s = shapeOf(side);
 		return s === "rect" || s === "arc" || s === "heart" || s === "spiral" ? s : "closed";
@@ -616,7 +623,7 @@
 										style:transform="translateY({brow.dy}px) rotate({brow.angle}deg)"
 										style:transform-origin="54px 6px"
 									>
-										<path d={brow.d} fill={lashInk} opacity="0.9" />
+										<path d={brow.d} fill={browInk} opacity="0.9" />
 									</g>
 								</g>
 							</svg>
