@@ -2,13 +2,14 @@
 	// Hair (SPEC §4, Appearance). Put it inside a positioned box the size of the pill: the hair box
 	// is laid over it in pill units, reaching above the pill and, for long styles, down both sides
 	// and past its bottom edge. The back hair is drawn behind the pill and the rest in front, so it
-	// frames the face; `behind` puts it all behind (while the bar is open, so no lock covers the
-	// bar). The surrounding stacking context must let z-index -1 sit behind the pill. SVG only, no
-	// timer or animation of its own.
+	// frames the face. `open` (the bar is open, growing past one side of the eyes): the back hair
+	// is drawn over the bar too, except over the eyes' own pill-sized box, so the locks frame the
+	// eyes on both sides. The surrounding stacking context must let z-index -1 sit behind the pill.
+	// SVG only, no timer or animation of its own.
 	import { DEFAULT_HAIR_COLOUR, type HairId, hairInk } from "../appearance.ts";
 	import { HAIR_BOX, HAIR_VIEW, hairShapes } from "./addons.ts";
 
-	let { kind, pillW, colour = DEFAULT_HAIR_COLOUR, behind = false }: { kind: HairId; pillW: number; colour?: string; behind?: boolean } = $props();
+	let { kind, pillW, colour = DEFAULT_HAIR_COLOUR, open = false }: { kind: HairId; pillW: number; colour?: string; open?: boolean } = $props();
 
 	const uid = $props.id();
 	const shapes = $derived(hairShapes(kind));
@@ -37,11 +38,20 @@
 				<stop offset="0.45" stop-color={ink.lo} />
 				<stop offset="1" stop-color={ink.shade} />
 			</linearGradient>
+			{#if which === "back" && open}
+				<!-- Over the open bar, but never over the eyes' box: there the back hair stays behind. -->
+				<mask id="{uid}-face" maskUnits="userSpaceOnUse" x={HAIR_BOX.x} y="0" width={HAIR_BOX.w} height={HAIR_BOX.h}>
+					<rect x={HAIR_BOX.x} y="0" width={HAIR_BOX.w} height={HAIR_BOX.h} fill="#fff" />
+					<rect x="0" y={HAIR_VIEW.top} width={HAIR_VIEW.w} height={HAIR_VIEW.pill} rx={HAIR_VIEW.pill / 2} fill="#000" />
+				</mask>
+			{/if}
 		</defs>
 		{#if which === "back"}
-			{#each shapes.back as d}
-				<path {d} fill="url(#{uid}-back)" stroke={ink.edge} stroke-width="0.4" stroke-linejoin="round" />
-			{/each}
+			<g mask={open ? `url(#${uid}-face)` : undefined}>
+				{#each shapes.back as d}
+					<path {d} fill="url(#{uid}-back)" stroke={ink.edge} stroke-width="0.4" stroke-linejoin="round" />
+				{/each}
+			</g>
 		{:else}
 			{#each shapes.fills as d}
 				<path {d} fill="url(#{uid}-front)" stroke={shapes.outline === false ? "none" : ink.edge} stroke-width="0.5" stroke-linejoin="round" />
@@ -65,9 +75,9 @@
 
 {#if kind !== "none"}
 	{#if shapes.back.length > 0}
-		{@render layer("back", -1)}
+		{@render layer("back", open ? 2 : -1)}
 	{/if}
-	{@render layer("front", behind ? -1 : 2)}
+	{@render layer("front", 2)}
 {/if}
 
 <style>

@@ -63,9 +63,11 @@
 	let chipsH = $state(0);
 	const showBubble = $derived((open && (app.needsConnect || transcript || large)) || showReply || app.toast !== null || app.desktopTask || showChips);
 	const above = $derived(app.layout.above);
-	// Hair (an add-on) sits on top of the pill, outside it. Only while the head is pill-high, and
-	// not where the strip's pills or a bubble above the pill would be.
-	const showHair = $derived(faceState.hair !== "none" && headH <= d.pillH && !inStrip && !(above && showBubble));
+	// Hair (an add-on) sits round the eyes, closed or open, and over the open bar where a lock
+	// falls onto it; not where the strip's pills or a bubble above the pill would be.
+	const showHair = $derived(faceState.hair !== "none" && !inStrip && !(above && showBubble));
+	// How far the hair falls over the open bar past the eyes' box: the message box keeps clear of it.
+	const hairIn = $derived(showHair && barOpen ? (app.layout.alignRight ? hairRoom.left : hairRoom.right) : 0);
 	// The mustache and beard sit on the pill's end while the head is pill-high.
 	const showFace = $derived((faceState.mustache !== "none" || faceState.beard !== "none") && headH <= d.pillH);
 	const colours = $derived(partColours(faceState, faceState.theme));
@@ -192,11 +194,12 @@
 		style:--gap="{strip + headH + GAP}px"
 		style:--bubble-max="{bubbleMax}px"
 		style:--bar-w="{d.barW}px"
+		style:--hair-in="{hairIn}px"
 	>
 		<Head {app} open={barOpen} height={headH} width={barW} />
 		{#if showHair}
 			<div class="hair-anchor" style:width="{d.pillW}px" style:height="{d.pillH}px">
-				<Hair kind={faceState.hair} pillW={d.pillW} colour={colours.hair} behind={barOpen} />
+				<Hair kind={faceState.hair} pillW={d.pillW} colour={colours.hair} open={barOpen} />
 			</div>
 		{/if}
 		{#if showFace}

@@ -143,9 +143,12 @@ export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, head
 	const x = (w: number) => (layout.alignRight ? stage.w - side - w : side);
 	const top = layout.above ? stage.h - strip - headRoom : strip;
 	const shapes: Shape[] = [{ x: x(headW), y: top, w: headW, h: headRoom, r: d.pillH / 2 }];
-	// The hair round the pill's end: the whole drawing, past both sides, above and down beside it.
+	// The hair round the eyes: the whole drawing, past both sides of the eyes' pill-sized box (over
+	// the open bar on its inner side), above and down beside it. The eyes stay in the anchored
+	// corner however the bar grows, at the bar's bottom when it grows upward.
 	if (hair.above + hair.down > 0) {
-		shapes.push({ x: x(d.pillW) - hair.left, y: top - hair.above, w: d.pillW + hair.left + hair.right, h: hair.above + Math.max(hair.down, 2), r: 0 });
+		const eyesTop = layout.above ? stage.h - strip - d.pillH : strip;
+		shapes.push(hairClip(d, x(d.pillW), eyesTop, hair));
 	}
 	// The beard hangs a little below the pill's end (less than the gap to the bubble).
 	if (beardH > 0) shapes.push({ x: x(d.pillW), y: top + headRoom - 2, w: d.pillW, h: beardH + 2, r: 0 });
@@ -156,6 +159,12 @@ export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, head
 	const y = layout.above ? stage.h - strip - headH - GAP - h : strip + headH + GAP;
 	shapes.push({ x: x(bubbleW), y, w: bubbleW, h, r: BUBBLE_RADIUS });
 	return shapes;
+}
+
+/** The window region kept for the hair round the eyes' box (`eyesX`, `eyesTop`: its corner in
+ * stage px): the whole drawing on both sides, whether the bar is closed or open. */
+export function hairClip(d: Pick<Dims, "pillW">, eyesX: number, eyesTop: number, hair: HairRoom): Shape {
+	return { x: eyesX - hair.left, y: eyesTop - hair.above, w: d.pillW + hair.left + hair.right, h: hair.above + Math.max(hair.down, 2), r: 0 };
 }
 
 /** Auto-collapse (SPEC §3): how long the open bar (or transcript) waits with nothing happening

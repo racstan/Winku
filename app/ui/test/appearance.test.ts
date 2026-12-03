@@ -344,6 +344,49 @@ describe("Appearance (hair, mustache, beard, lashes and brows)", () => {
 		}
 		expect(shapesFor(SIZES.small, { alignRight: true, above: false, room: true }, { headW: 92, headH: 56, bubbleH: 0 })).toHaveLength(1);
 	});
+	test("with the bar open (typing, a reply, a taller message) the clip still holds the hair round the eyes on both sides", () => {
+		for (const kind of HAIR_IDS.filter((id) => id !== "none")) {
+			const o = hairOverhang(kind);
+			for (const d of Object.values(SIZES)) {
+				const room = hairReach(kind, d.pillW);
+				const s = d.pillW / HAIR_VIEW.w;
+				for (const alignRight of [false, true]) {
+					for (const above of [false, true]) {
+						const layout = { alignRight, above, room: true };
+						const stage = stageSize(d, stripFor(layout, room, d.pillH), sideFor(room));
+						const states = [
+							{ name: "typing", headH: d.pillH, bubbleH: 0 },
+							{ name: "reply", headH: d.pillH, bubbleH: 160 },
+							{ name: "tall", headH: d.pillH + 40, bubbleH: 160 },
+						];
+						for (const state of states) {
+							const shapes = shapesFor(d, layout, { headW: d.barW, headH: state.headH, bubbleH: state.bubbleH, hair: room, hairRoom: room });
+							const [bar, clip] = [shapes[0]!, shapes[1]!];
+							const tag = `${kind} ${d.pillW} ${alignRight ? "right" : "left"} ${above ? "low" : "high"} ${state.name}`;
+							expect(bar.w, tag).toBe(d.barW);
+							// The eyes' pill-sized box: the bar's anchored corner, at its bottom when it grows upward.
+							const eyesX = alignRight ? bar.x + bar.w - d.pillW : bar.x;
+							const eyesY = above ? bar.y + bar.h - d.pillH : bar.y;
+							const draw = { x0: eyesX - o.left * s, x1: eyesX + d.pillW + o.right * s, y0: eyesY - o.above * s, y1: eyesY + o.down * s };
+							// Both sides of the eyes, the bar's side included, above and down beside them.
+							expect(clip.x, tag).toBeLessThanOrEqual(draw.x0);
+							expect(clip.x + clip.w, tag).toBeGreaterThanOrEqual(draw.x1);
+							expect(clip.y, tag).toBeLessThanOrEqual(draw.y0);
+							expect(clip.y + clip.h, tag).toBeGreaterThanOrEqual(draw.y1);
+							expect(clip.x, tag).toBeGreaterThanOrEqual(0);
+							expect(clip.x + clip.w, tag).toBeLessThanOrEqual(stage.w);
+							expect(clip.y, tag).toBeGreaterThanOrEqual(0);
+							// The lock on the bar's side lies over the bar, inside its width.
+							if (alignRight ? o.left > 0 : o.right > 0) {
+								expect(alignRight ? clip.x : clip.x + clip.w, tag).toBeGreaterThan(bar.x);
+								expect(alignRight ? clip.x : clip.x + clip.w, tag).toBeLessThan(bar.x + bar.w);
+							}
+						}
+					}
+				}
+			}
+		}
+	});
 	test("short styles that stay within the pill's width keep the window as it was at the sides", () => {
 		for (const kind of ["tuft", "bun", "spiky"] as const) {
 			expect(sideFor(hairReach(kind, SIZES.large.pillW)), kind).toBe(0);
