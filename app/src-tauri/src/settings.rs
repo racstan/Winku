@@ -1544,4 +1544,259 @@ mod tests {
     fn reset_unknown_scope_errors() {
         assert!(reset(&Settings::default(), "nope").is_err());
     }
+
+    #[test]
+    fn custom_colour_is_checked_and_upper_cased() {
+        for (given, want) in [
+            ("#ff8800", "#FF8800"),
+            ("#FF8800", "#FF8800"),
+            ("#f80", "#5EF6F0"),
+            ("ff8800", "#5EF6F0"),
+            ("#gg8800", "#5EF6F0"),
+            ("#ff88001", "#5EF6F0"),
+            ("", "#5EF6F0"),
+            ("#é12345", "#5EF6F0"),
+        ] {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "eyes": { "customColour": given } })).unwrap();
+            s.normalize();
+            assert_eq!(s.eyes.custom_colour, want, "{given}");
+        }
+    }
+
+    #[test]
+    fn old_collapse_minutes_become_seconds() {
+        for (minutes, want) in [(1, 60), (5, 300), (30, 1800), (0, 180), (31, 180)] {
+            let mut settings: Settings =
+                serde_json::from_value(json!({ "eyes": { "collapseMinutes": minutes } })).unwrap();
+            settings.normalize();
+            assert_eq!(settings.eyes.collapse_seconds, want, "{minutes}");
+            let back = serde_json::to_value(&settings).unwrap();
+            assert!(back["eyes"].get("collapseMinutes").is_none());
+        }
+    }
+
+    #[test]
+    fn old_eyes_settings_get_lively_defaults() {
+        let input = json!({ "eyes": { "hidden": false, "size": "medium", "positions": {} } });
+        let settings: Settings = serde_json::from_value(input).unwrap();
+        assert_eq!(settings.eyes.effects, "lively");
+        assert!(settings.eyes.motion.pointer.on);
+        assert!(settings.eyes.motion.caret.on);
+        assert!(settings.eyes.lively());
+        assert!(settings.eyes.auto_collapse);
+        assert_eq!(settings.eyes.collapse_seconds, 180);
+        let saver: Settings =
+            serde_json::from_value(json!({ "eyes": { "effects": "saver" } })).unwrap();
+        assert!(!saver.eyes.lively());
+        let hidden: Settings =
+            serde_json::from_value(json!({ "eyes": { "hidden": true } })).unwrap();
+        assert!(!hidden.eyes.lively());
+    }
+
+    #[test]
+    fn unknown_fields_are_preserved() {
+        let input = json!({
+            "futureFlag": { "a": 1 },
+            "hotkeys": { "summon": "F13", "futureKey": "Ctrl+Alt+P" },
+            "eyes": { "hidden": true, "positions": { "sig": { "x": 1.0, "y": 2.0 } }, "size": "big" },
+        });
+        let settings: Settings = serde_json::from_value(input).unwrap();
+        assert_eq!(settings.hotkeys.summon, "F13");
+        let back = serde_json::to_value(&settings).unwrap();
+        assert_eq!(back["futureFlag"], json!({ "a": 1 }));
+        assert_eq!(back["hotkeys"]["futureKey"], "Ctrl+Alt+P");
+        assert_eq!(back["eyes"]["size"], "big");
+        assert_eq!(
+            back["eyes"]["positions"]["sig"],
+            json!({ "x": 1.0, "y": 2.0 })
+        );
+    }
+
+    #[test]
+    fn normalize_pads_actions() {
+        let mut settings = Settings::default();
+        settings.actions.truncate(2);
+        settings.hotkeys.actions = vec!["F1".into()];
+        settings.normalize();
+        assert_eq!(settings.actions.len(), 5);
+        assert_eq!(settings.actions[4].name, "Do it");
+        assert_eq!(
+            settings.hotkeys.actions,
+            ["F1", "Ctrl+Alt+2", "Ctrl+Alt+3", "Ctrl+Alt+4", "Ctrl+Alt+5"]
+        );
+    }
+
+    #[test]
+    fn save_then_load_round_trips() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut settings = Settings::default();
+        settings.provider = Some(json!({ "kind": "catalog", "id": "anthropic" }));
+        settings.main = Some(ModelChoice {
+            id: "m".into(),
+            thinking: "high".into(),
+            extra: Extra::new(),
+        });
+        settings.extra.insert("other".into(), json!(true));
+        save(dir.path(), &settings).unwrap();
+        assert!(!dir.path().join("settings.json.tmp").exists());
+        assert_eq!(load(dir.path()), settings);
+    }
+
+    #[test]
+    fn missing_file_gives_defaults_and_bad_file_is_moved_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(load(dir.path()), Settings::default());
+        fs::write(path(dir.path()), "{ not json").unwrap();
+        assert_eq!(load(dir.path()), Settings::default());
+        assert!(dir.path().join("settings.json.bad").exists());
+    }
+
+    #[test]
+    fn search_normalizes() {
+        let mut s = Settings::default();
+        assert_eq!(s.search.provider, "off");
+        assert_eq!(s.search.searxng_url, "http://localhost:8080");
+        s.search.provider = "Tavily".into();
+        s.search.searxng_url = " https://searx.example/ ".into();
+        s.normalize();
+        assert_eq!(s.search.provider, "tavily");
+        assert_eq!(s.search.searxng_url, "https://searx.example/");
+        s.search.provider = "bing".into();
+        s.normalize();
+        assert_eq!(s.search.provider, "off");
+        for bad in [
+            "",
+            "ftp://host",
+            "localhost:8080",
+            "http://",
+            "javascript:alert(1)",
+            "http://a b",
+        ] {
+            s.search.searxng_url = bad.into();
+            s.normalize();
+            assert_eq!(s.search.searxng_url, "http://localhost:8080", "{bad}");
+        }
+        s.search.searxng_url = "http://192.168.1.5:8888".into();
+        s.normalize();
+        assert_eq!(s.search.searxng_url, "http://192.168.1.5:8888");
+    }
+
+    #[test]
+    fn search_reads_camel_case_and_keeps_unknown_fields() {
+        let s: Settings = serde_json::from_str(
+            r#"{ "search": { "provider": "exa", "searxngUrl": "http://x:1", "future": 1 } }"#,
+        )
+        .unwrap();
+        assert_eq!(s.search.provider, "exa");
+        assert_eq!(s.search.searxng_url, "http://x:1");
+        let back = serde_json::to_value(&s).unwrap();
+        assert_eq!(back["search"]["searxngUrl"], "http://x:1");
+        assert_eq!(back["search"]["future"], 1);
+    }
+
+    #[test]
+    fn upgrade_picks_brave_only_without_search_and_with_a_key() {
+        let mut s = Settings::default();
+        upgrade_search(&mut s, false, || true);
+        assert_eq!(s.search.provider, "brave");
+        let mut s = Settings::default();
+        upgrade_search(&mut s, false, || false);
+        assert_eq!(s.search.provider, "off");
+        // A file that has `search` is left alone, and the key isn't even looked up.
+        let mut s = Settings::default();
+        s.search.provider = "searxng".into();
+        upgrade_search(&mut s, true, || panic!("must not read the key"));
+        assert_eq!(s.search.provider, "searxng");
+    }
+
+    #[test]
+    fn configure_carries_search_and_the_given_key() {
+        let mut settings = Settings::default();
+        settings.provider = Some(json!({ "kind": "catalog", "id": "openai" }));
+        settings.main = Some(ModelChoice {
+            id: "gpt".into(),
+            thinking: "medium".into(),
+            extra: Extra::new(),
+        });
+        settings.search.provider = "tavily".into();
+        let message = settings
+            .configure_command(Path::new("/d"), None, Some("tvly"))
+            .unwrap();
+        assert_eq!(
+            message["search"],
+            json!({ "provider": "tavily", "searxngUrl": "http://localhost:8080" })
+        );
+        assert_eq!(message["searchApiKey"], "tvly");
+        let before = settings.clone();
+        settings.search.searxng_url = "http://192.168.1.5:8888".into();
+        assert!(engine_relevant_changed(&before, &settings));
+    }
+
+    #[test]
+    fn configure_needs_provider_and_main() {
+        let mut settings = Settings::default();
+        assert!(settings
+            .configure_command(Path::new("/d"), Some("k"), None)
+            .is_none());
+        settings.provider = Some(json!({ "kind": "catalog", "id": "openai" }));
+        assert!(settings
+            .configure_command(Path::new("/d"), Some("k"), None)
+            .is_none());
+        settings.main = Some(ModelChoice {
+            id: "gpt".into(),
+            thinking: "medium".into(),
+            extra: Extra::new(),
+        });
+        settings.compaction_reserve_tokens = Some(20000);
+        let message = settings
+            .configure_command(Path::new("/d"), Some("k"), Some("s"))
+            .unwrap();
+        assert_eq!(message["searchApiKey"], "s");
+        assert!(settings
+            .configure_command(Path::new("/d"), Some("k"), None)
+            .unwrap()
+            .get("searchApiKey")
+            .is_none());
+        assert_eq!(message["type"], "configure");
+        assert_eq!(message["provider"]["id"], "openai");
+        assert_eq!(
+            message["main"],
+            json!({ "id": "gpt", "thinking": "medium" })
+        );
+        assert_eq!(message["apiKey"], "k");
+        assert_eq!(message["compactionReserveTokens"], 20000);
+        assert_eq!(message["contextLimit"], 250_000);
+        assert!(message.get("quick").is_none());
+        assert_eq!(message["defaultVoiceProfile"], "casual");
+        assert_eq!(message["memoryRecall"], true);
+        assert_eq!(message["memoryTidy"], true);
+        assert_eq!(message["memoryLearn"], true);
+        settings.memory.recall = false;
+        let off = settings
+            .configure_command(Path::new("/d"), None, None)
+            .unwrap();
+        assert_eq!(off["memoryRecall"], false);
+    }
+
+    #[test]
+    fn relevance_checks() {
+        let old = Settings::default();
+        let mut new = old.clone();
+        new.eyes.hidden = true;
+        new.provider = Some(json!({ "kind": "catalog", "id": "x" }));
+        assert!(
+            !engine_relevant_changed(&old, &new),
+            "no main model yet: nothing to configure either way"
+        );
+        new.main = Some(ModelChoice {
+            id: "m".into(),
+            thinking: "low".into(),
+            extra: Extra::new(),
+        });
+        assert!(engine_relevant_changed(&old, &new));
+        assert!(!hotkeys_changed(&old, &new));
+        new.leader_key = Some("F13".into());
+        assert!(hotkeys_changed(&old, &new));
+    }
 }
