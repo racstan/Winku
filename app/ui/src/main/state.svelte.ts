@@ -304,7 +304,7 @@ export class MainState {
 
 	/** The window is the stage around the pill; tell the shell what is drawn on it. */
 	async reportShape(dims: Dims, drawn: Drawn) {
-		const strip = stripFor(this.layout, drawn.hairRoom);
+		const strip = stripFor(this.layout, drawn.hairRoom, dims.pillH);
 		const side = sideFor(drawn.hairRoom);
 		const stage = stageSize(dims, strip, side);
 		const layout = await shell.windowShape(stage.w, stage.h, strip, side, shapesFor(dims, this.layout, drawn)).catch(() => null);

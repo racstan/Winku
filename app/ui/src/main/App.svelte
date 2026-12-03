@@ -11,7 +11,7 @@
 	import Head from "./Head.svelte";
 	import FaceParts from "../lib/eyes/FaceParts.svelte";
 	import Hair from "../lib/eyes/Hair.svelte";
-	import { beardBelow, hairAbove, hairBelow, hairSide } from "../lib/eyes/addons.ts";
+	import { beardBelow, hairReach } from "../lib/eyes/addons.ts";
 	import { partColours } from "../lib/appearance.ts";
 	import { faceState } from "../lib/appearance.svelte.ts";
 	import Meta from "./Meta.svelte";
@@ -33,9 +33,9 @@
 	// sides and bottom: while it is on, the window keeps room for it, drawn or not, so showing
 	// and hiding it never moves the window.
 	const hairRoom: HairRoom = $derived(
-		faceState.hair !== "none" ? { above: hairAbove(d.pillW), side: hairSide(faceState.hair, d.pillW), below: hairBelow(faceState.hair, d.pillW) } : NO_HAIR,
+		faceState.hair !== "none" ? hairReach(faceState.hair, d.pillW) : NO_HAIR,
 	);
-	const strip = $derived(stripFor(app.layout, hairRoom));
+	const strip = $derived(stripFor(app.layout, hairRoom, d.pillH));
 	const side = $derived(sideFor(hairRoom));
 	const stage = $derived(stageSize(d, strip, side));
 	const open = $derived(app.mode !== "pill");
@@ -130,7 +130,7 @@
 			sent = { ...drawn, headH: headRoom };
 			void app.reportShape(dims, { ...drawn, headRoom });
 		};
-		if (sent && sent.headW === next.headW && sent.headH === next.headH && sent.bubbleH === next.bubbleH && sent.bubbleW === next.bubbleW && sent.stripW === next.stripW && sent.hair.above === next.hair.above && sent.beardH === next.beardH && sent.key === next.key) return;
+		if (sent && sent.headW === next.headW && sent.headH === next.headH && sent.bubbleH === next.bubbleH && sent.bubbleW === next.bubbleW && sent.stripW === next.stripW && sent.hair.above === next.hair.above && sent.hair.down === next.hair.down && sent.beardH === next.beardH && sent.key === next.key) return;
 		const same = sent !== null && sent.key === next.key;
 		// The strip's pills leave at once, so there is nothing to wait for there.
 		const shrinking = same && sent !== null && (next.headW < sent.headW || next.bubbleH < sent.bubbleH || next.bubbleW < sent.bubbleW);

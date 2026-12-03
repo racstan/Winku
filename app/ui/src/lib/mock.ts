@@ -17,7 +17,7 @@ import type { Command, ExtensionInfo, HistoryEntry, MemoryOverview, MemoryPrevie
 import { appearanceOf, customColourOf, eyeColourOf, themeOf } from "./appearance.ts";
 import { defaultSettings } from "./defaults.ts";
 import type { Settings } from "./settings.ts";
-import type { ShellImpl } from "./shell.ts";
+import type { Shape, ShellImpl } from "./shell.ts";
 
 type Handler = (payload: unknown) => void;
 
@@ -117,6 +117,20 @@ const SAID = "Press Windows, Shift and S, then drag over the part you want. It l
 
 const REPLY =
 	"Sure. Press **Win+Shift+S**, drag over the area, and the capture lands on your clipboard. Paste it into Paint or any chat window to save or share it.";
+
+/** The window region as a CSS clip on the stage (shapes are in window px; the stage sits `side`
+ * px in from the window's left edge when the pill is on the left). */
+function clipToShapes({ side = 0, shapes }: { side?: number; shapes: Shape[] }, alignRight: boolean) {
+	const stage = document.querySelector<HTMLElement>(".stage");
+	if (!stage) return;
+	const dx = alignRight ? 0 : side;
+	const rect = ({ x, y, w, h, r = 0 }: Shape) => {
+		const q = Math.min(r, w / 2, h / 2);
+		const [l, t] = [x - dx, y];
+		return `M ${l + q} ${t} H ${l + w - q} A ${q} ${q} 0 0 1 ${l + w} ${t + q} V ${t + h - q} A ${q} ${q} 0 0 1 ${l + w - q} ${t + h} H ${l + q} A ${q} ${q} 0 0 1 ${l} ${t + h - q} V ${t + q} A ${q} ${q} 0 0 1 ${l + q} ${t} Z`;
+	};
+	stage.style.clipPath = `path(nonzero, "${shapes.map(rect).join(" ")}")`;
+}
 
 export function createMockShell(): ShellImpl {
 	const handlers = new Map<string, Set<Handler>>();
@@ -698,8 +712,12 @@ export function createMockShell(): ShellImpl {
 					return undefined as T;
 				case "now_line":
 					return { app: "Code.exe", windowTitle: "main.rs - winku" } as T;
-				case "window_layout":
 				case "window_shape":
+					// ?clip cuts the page to the shapes, as Windows' window region does (window.rs
+					// `set_shape`), so anything the real window would cut off is cut off here too.
+					if (params.has("clip")) clipToShapes(args as { side?: number; shapes: Shape[] }, layout.alignRight);
+					return layout as T;
+				case "window_layout":
 					return layout as T;
 				default:
 					return undefined as T;

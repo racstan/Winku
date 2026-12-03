@@ -51,26 +51,29 @@ export function dimsFor(size: EyeSize | undefined, screenW = Infinity): Dims {
 	return { ...d, wideW: Math.max(d.barW, Math.min(d.wideW, Math.floor(screenW / 2))) };
 }
 
-/** The room kept around the pill for hair while it is on (Settings > Appearance), drawn or not,
- * px: `above` the pill, past its outer `side` and `below` it. Short styles only rise above it. */
+/** How far the hair reaches round the pill (Settings > Appearance), px (addons.ts `hairReach`):
+ * past its `left` and `right` sides, `above` its top edge, and `down` from its top edge (past the
+ * pill's height for hair that falls below it). */
 export interface HairRoom {
+	left: number;
+	right: number;
 	above: number;
-	side: number;
-	below: number;
+	down: number;
 }
 
-export const NO_HAIR: HairRoom = { above: 0, side: 0, below: 0 };
+export const NO_HAIR: HairRoom = { left: 0, right: 0, above: 0, down: 0 };
 
 /** The strip on the pill's far side, px: `STRIP`, or taller while hair is on, so hair that rises
- * above the pill (or, low on the screen, long hair that falls below it) fits in the window. The
- * other way the hair has the bubble's room, and draws behind the bubble. */
-export function stripFor(layout: Pick<Layout, "above">, room: HairRoom = NO_HAIR): number {
-	return Math.max(STRIP, Math.ceil(layout.above ? room.below : room.above));
+ * above the pill (or, low on the screen, hair that falls below a pill `pillH` tall) fits in the
+ * window. The other way the hair has the bubble's room, and draws behind the bubble. */
+export function stripFor(layout: Pick<Layout, "above">, room: HairRoom = NO_HAIR, pillH = 0): number {
+	return Math.max(STRIP, Math.ceil(layout.above ? room.down - pillH : room.above));
 }
 
-/** The stage's room past the pill's outer side, px: 0, or what long hair needs. */
+/** The stage's room past the pill's outer side, px: what the hair needs past either side, so the
+ * pill can sit against either screen edge. The inner side is the stage itself. */
 export function sideFor(room: HairRoom = NO_HAIR): number {
-	return Math.ceil(room.side);
+	return Math.ceil(Math.max(room.left, room.right));
 }
 
 /** The stage: `wideW` wide plus the room past the pill's outer side, and the strip, pill, gap and
@@ -133,18 +136,16 @@ export interface Drawn {
 /** The head (pill or open bar), the floating meter in the strip and the bubble, in stage
  * coordinates. A bar taller than the pill takes its extra height from the bubble's room. */
 export function shapesFor(d: Dims, layout: Layout, { headW, headH, bubbleH, headRoom = headH, bubbleW = d.barW, stripW = 0, hair = NO_HAIR, hairRoom = NO_HAIR, beardH = 0 }: Drawn): Shape[] {
-	const strip = stripFor(layout, hairRoom);
+	const strip = stripFor(layout, hairRoom, d.pillH);
 	const side = sideFor(hairRoom);
 	const stage = stageSize(d, strip, side);
 	// Everything hugs the pill's corner, `side` in from the stage's outer edge.
 	const x = (w: number) => (layout.alignRight ? stage.w - side - w : side);
 	const top = layout.above ? stage.h - strip - headRoom : strip;
 	const shapes: Shape[] = [{ x: x(headW), y: top, w: headW, h: headRoom, r: d.pillH / 2 }];
-	// The hair round the pill's end: above its top edge and, for long hair, past its sides and below.
-	if (hair.above > 0) {
-		const reach = Math.min(hair.side, side);
-		const extra = hair.below > 0 ? headRoom + hair.below : 2;
-		shapes.push({ x: x(d.pillW) - reach, y: top - hair.above, w: d.pillW + 2 * reach, h: hair.above + extra, r: 0 });
+	// The hair round the pill's end: the whole drawing, past both sides, above and down beside it.
+	if (hair.above + hair.down > 0) {
+		shapes.push({ x: x(d.pillW) - hair.left, y: top - hair.above, w: d.pillW + hair.left + hair.right, h: hair.above + Math.max(hair.down, 2), r: 0 });
 	}
 	// The beard hangs a little below the pill's end (less than the gap to the bubble).
 	if (beardH > 0) shapes.push({ x: x(d.pillW), y: top + headRoom - 2, w: d.pillW, h: beardH + 2, r: 0 });

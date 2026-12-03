@@ -202,37 +202,9 @@ export const HAIR_VIEW = { w: 92, top: 40, pill: 56, side: 12, below: 30 } as co
 /** The whole hair box as an SVG viewBox: from `x` (past the pill's left side), `w` by `h`. */
 export const HAIR_BOX = { x: -HAIR_VIEW.side, w: HAIR_VIEW.w + 2 * HAIR_VIEW.side, h: HAIR_VIEW.top + HAIR_VIEW.pill + HAIR_VIEW.below } as const;
 
-/** How far each style reaches, in units: past the pill's sides, below its bottom edge, and down
- * onto the pill in its middle (where the brows and eyes are). Tested against the shapes. */
-export const HAIR_REACH: Record<HairId, { side: number; below: number; onto: number }> = {
-	none: { side: 0, below: 0, onto: 0 },
-	tuft: { side: 0, below: 0, onto: 4 },
-	bangs: { side: 0, below: 0, onto: 10.6 },
-	bun: { side: 0, below: 0, onto: 3.5 },
-	curly: { side: 0, below: 0, onto: 6.5 },
-	spiky: { side: 0, below: 0, onto: 3.5 },
-	swept: { side: 0, below: 0, onto: 6.5 },
-	sidebangs: { side: 8, below: 0, onto: 10.6 },
-	bob: { side: 10, below: 12, onto: 10.6 },
-	long: { side: 11, below: 30, onto: 4.5 },
-	waves: { side: 12, below: 30, onto: 5.5 },
-	ponytail: { side: 12, below: 30, onto: 3.5 },
-	pigtails: { side: 12, below: 24, onto: 4 },
-};
-
-/** How far the hair rises above the pill's top edge, px, for a pill `pillW` px wide. */
+/** How far the hair rises above the pill's top edge at most (any style), px, for a pill `pillW` px wide. */
 export function hairAbove(pillW: number): number {
 	return Math.ceil((pillW * HAIR_VIEW.top) / HAIR_VIEW.w);
-}
-
-/** How far a style reaches past the pill's sides, px (0 for the short styles). */
-export function hairSide(kind: HairId, pillW: number): number {
-	return Math.ceil((pillW * HAIR_REACH[kind].side) / HAIR_VIEW.w);
-}
-
-/** How far a style hangs below the pill's bottom edge, px (0 for the short styles). */
-export function hairBelow(kind: HairId, pillW: number): number {
-	return Math.ceil((pillW * HAIR_REACH[kind].below) / HAIR_VIEW.w);
 }
 
 /** The pill's top edge at `x` (units), as y in the hair box: flat in the middle, curving down at the ends. */
@@ -295,9 +267,10 @@ function fringe(tips: [number, number][], notch: number): string {
 	return `${d} Z`;
 }
 
-/** A circle as a path (two arcs), for curls and the bun. */
+/** A circle as a path (four cubic curves, so every hair path is plain coordinate pairs), for curls and the bun. */
 function circle(cx: number, cy: number, r: number): string {
-	return `M ${pt(cx - r, cy)} A ${f(r)} ${f(r)} 0 1 0 ${pt(cx + r, cy)} A ${f(r)} ${f(r)} 0 1 0 ${pt(cx - r, cy)} Z`;
+	const k = r * 0.5523;
+	return `M ${pt(cx - r, cy)} C ${pt(cx - r, cy - k)} ${pt(cx - k, cy - r)} ${pt(cx, cy - r)} C ${pt(cx + k, cy - r)} ${pt(cx + r, cy - k)} ${pt(cx + r, cy)} C ${pt(cx + r, cy + k)} ${pt(cx + k, cy + r)} ${pt(cx, cy + r)} C ${pt(cx - k, cy + r)} ${pt(cx - r, cy + k)} ${pt(cx - r, cy)} Z`;
 }
 
 const circles = (list: [number, number, number][]) => list.map(([x, y, r]) => circle(x, y, r));
@@ -359,7 +332,7 @@ export function hairShapes(kind: HairId): HairArtwork {
 			};
 		case "curly": {
 			// A cloud of round curls over the head, a darker row behind for depth.
-			const curl = (x: number, y: number) => `M ${pt(x - 2.4, y)} A 2.4 2.4 0 1 1 ${pt(x + 1.6, y + 1.6)}`;
+			const curl = (x: number, y: number) => `M ${pt(x - 2.4, y)} C ${pt(x - 2.4, y - 3.2)} ${pt(x + 2.4, y - 3.2)} ${pt(x + 2.4, y)} Q ${pt(x + 2.4, y + 1.6)} ${pt(x + 1.6, y + 1.6)}`;
 			return {
 				back: circles([
 					[13, 38, 6.5],
@@ -486,7 +459,7 @@ export function hairShapes(kind: HairId): HairArtwork {
 		case "ponytail":
 			// Sleek hair pulled back to a high tie, the tail falling down behind the right side.
 			return {
-				back: ["M 64 14 C 82 7 101 17 103 40 C 105 60 97 76 101 96 C 103 108 99 118 91 125 C 93 112 89 100 87 88 C 85 70 91 52 85 36 C 81 26 73 21 66 23 Z"],
+				back: ["M 64 14 C 82 7 101 17 103 40 C 104 60 97 76 101 96 C 103 108 99 118 91 125 C 93 112 89 100 87 88 C 85 70 91 52 85 36 C 81 26 73 21 66 23 Z"],
 				fills: [`${dome(16, 0.5)} ${hairline(3.5)}`],
 				strands: ["M 18 40 Q 34 22 64 17", "M 30 41 Q 44 26 66 19", "M 76 40 Q 76 28 70 20", "M 92 40 C 96 58 92 78 95 100", "M 97 46 C 100 62 96 80 99 104"],
 				shines: ["M 22 30 Q 34 19 52 16", "M 94 30 Q 99 40 99 52"],
@@ -498,7 +471,7 @@ export function hairShapes(kind: HairId): HairArtwork {
 		case "pigtails":
 			// A centre part and two tails tied at the sides, hanging down past the pill.
 			return {
-				back: both("M 8 30 C -6 30 -12 46 -11 62 C -10 80 -13 96 -7 110 C -5 116 -1 119 1 116 C 3 102 -1 88 3 74 C 5 60 5 46 12 38 Z"),
+				back: both("M 8 30 C -6 30 -12 46 -11 62 C -10 80 -12 96 -7 110 C -5 116 -1 119 1 116 C 3 102 -1 88 3 74 C 5 60 5 46 12 38 Z"),
 				fills: [
 					`${dome(17, 0.5)} C 76 43 64 44 52 43.6 C 49 43.4 47 42.8 46 41.6 C 45 42.8 43 43.4 40 43.6 C 28 44 16 43 ${pt(EDGE_L, pillTopAt(EDGE_L))} Z`,
 				],
@@ -510,6 +483,40 @@ export function hairShapes(kind: HairId): HairArtwork {
 		default:
 			return { back: [], fills: [], strands: [], shines: [], tie: null };
 	}
+}
+
+/** Every coordinate pair of a path (all hair paths are M, L, C, Q and Z with pairs). */
+export function pathPoints(d: string): [number, number][] {
+	const n = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+	return Array.from({ length: Math.floor(n.length / 2) }, (_, i) => [n[2 * i]!, n[2 * i + 1]!]);
+}
+
+/**
+ * How far a style's drawing reaches past the pill, in units, from the shapes themselves: `left`
+ * and `right` past the pill's sides, `above` its top edge, and `down` from its top edge (more
+ * than `HAIR_VIEW.pill` for hair that falls past the bottom). A curve stays inside its control
+ * points, so taking every point never undercounts.
+ */
+export function hairOverhang(kind: HairId): { left: number; right: number; above: number; down: number } {
+	const h = hairShapes(kind);
+	const points = [...h.back, ...h.fills, ...h.strands, ...h.shines, ...(h.ties ?? []), ...(h.tie ? [h.tie.path, h.tie.highlight] : [])].flatMap(pathPoints);
+	if (points.length === 0) return { left: 0, right: 0, above: 0, down: 0 };
+	const xs = points.map(([x]) => x);
+	const ys = points.map(([, y]) => y);
+	return {
+		left: Math.max(0, -Math.min(...xs)),
+		right: Math.max(0, Math.max(...xs) - HAIR_VIEW.w),
+		above: Math.max(0, HAIR_VIEW.top - Math.min(...ys)),
+		down: Math.max(0, Math.max(...ys) - HAIR_VIEW.top),
+	};
+}
+
+/** `hairOverhang` in px for a pill `pillW` px wide, rounded up (with half a pixel for the edge
+ * stroke), so the window and its clip always hold the whole drawing. */
+export function hairReach(kind: HairId, pillW: number): { left: number; right: number; above: number; down: number } {
+	const o = hairOverhang(kind);
+	const px = (units: number) => (units > 0 ? Math.ceil((pillW * units) / HAIR_VIEW.w + 0.5) : 0);
+	return { left: px(o.left), right: px(o.right), above: px(o.above), down: px(o.down) };
 }
 
 /**
