@@ -1,5 +1,5 @@
 // Mirror of app/src-tauri/src/settings.rs. Keep the two in sync; docs/ARCHITECTURE.md has the schema.
-import type { EyeColourId, ThemeId } from "./appearance.ts";
+import type { Appearance, EyeColourId, ThemeId } from "./appearance.ts";
 import type { ActionSpec, ModelChoice, ProviderConfig, SpeechLength } from "../../../../engine/src/protocol.ts";
 
 export type ReplyMode = "mirror" | "always_voice" | "always_text";
@@ -37,6 +37,8 @@ export type Motion = Record<MotionName, Tune>;
 export const defaultTune = (): Tune => ({ on: true, intensity: 1, speed: 1, frequency: 1 });
 export const defaultMotion = (): Motion =>
 	Object.fromEntries(MOTIONS.map((m) => [m, defaultTune()])) as Motion;
+
+export type SearchProvider = "searxng" | "brave" | "tavily" | "exa" | "serper" | "off";
 
 export interface Settings {
 	version: 1;
@@ -82,6 +84,8 @@ export interface Settings {
 		/** `#RRGGBB`, used when `eyeColour` is custom. */
 		customColour: string;
 	};
+	/** Settings > Appearance (SPEC §4): hair, mustache, beard, lashes and brows with their colours. */
+	appearance: Appearance;
 	voice: {
 		stt: "moonshine-base" | "whisper-base-en" | "parakeet";
 		tts: "os" | "supertonic";
@@ -100,6 +104,8 @@ export interface Settings {
 		say: SpeechLength;
 		listeningPaused: boolean;
 	};
+	/** Web search (SPEC §7): the provider and where a SearXNG instance lives. Keys never come here. */
+	search: { provider: SearchProvider; searxngUrl: string };
 	memory: {
 		/** Bring related notes along with each message (SPEC §9 Recall). */
 		recall: boolean;
