@@ -55,6 +55,18 @@
 			});
 	});
 
+	/** Only a whole http(s) address is worth asking for models: half-typed ones would get the key too. */
+	function isEndpoint(url: string): boolean {
+		try {
+			const parsed = new URL(url.trim());
+			const web = parsed.protocol === "https:" || parsed.protocol === "http:";
+			const host = parsed.hostname;
+			return web && (host.includes(".") || host.includes(":") || host === "localhost");
+		} catch {
+			return false;
+		}
+	}
+
 	/** A new provider has its own models: the last one's id would only fail the test. */
 	function changeProvider() {
 		model = "";
@@ -66,7 +78,7 @@
 	$effect(() => {
 		const provider = providerConfig(providerId, baseUrl, []);
 		const key = apiKey;
-		if (!providerId || (custom && !baseUrl.trim())) return;
+		if (!providerId || (custom && !isEndpoint(baseUrl))) return;
 		const timer = setTimeout(() => {
 			listModels(provider, key)
 				.then((list) => {
@@ -76,7 +88,7 @@
 				.catch(() => {
 					models = [];
 				});
-		}, 300);
+		}, 800);
 		return () => clearTimeout(timer);
 	});
 
@@ -101,13 +113,20 @@
 			busy = false;
 			return;
 		}
-		if (apiKey.trim()) await shell.secretSet(apiKey.trim());
-		const settings = await shell.settingsSet({
-			...app.settings,
-			provider: config(test.supportsImages),
-			main: { id: model.trim(), thinking: app.settings.main?.thinking ?? "medium" },
-		});
-		busy = false;
+		let settings;
+		try {
+			if (apiKey.trim()) await shell.secretSet(apiKey.trim());
+			settings = await shell.settingsSet({
+				...app.settings,
+				provider: config(test.supportsImages),
+				main: { id: model.trim(), thinking: app.settings.main?.thinking ?? "medium" },
+			});
+		} catch (error) {
+			test = { ok: false, supportsImages: false, error: `Couldn't save: ${String(error)}` };
+			return;
+		} finally {
+			busy = false;
+		}
 		await app.connected(settings);
 	}
 </script>

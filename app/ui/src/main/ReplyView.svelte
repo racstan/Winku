@@ -11,7 +11,32 @@
 
 	const asking = $derived(reply.permissions?.some((ask) => !ask.decided) ?? false);
 	const fixable = $derived(reply.error && (reply.error.kind === "auth" || reply.error.kind === "config"));
+
+	/** The finished reply as plain words, for screen readers: one announcement, not every delta. */
+	const announcement = $derived(
+		reply.done && reply.text.trim()
+			? `Reply: ${reply.text.replace(/```[\s\S]*?```/g, " (code) ").replace(/[*_`#>\[\]]/g, "").slice(0, 600)}`
+			: "",
+	);
+
+	/** What "always" will cover, in words: a command, a file, an app (ARCHITECTURE.md "Agent tools"). */
+	function alwaysLabel(tool: string): string {
+		if (tool === "powershell" || tool === "bash" || tool === "watch") return "Always allow this command";
+		if (tool === "write" || tool === "edit") return "Always allow changes to this file";
+		if (tool === "open") return "Always allow opening this";
+		if (tool.startsWith("clipboard")) return "Always allow clipboard changes";
+		if (tool.startsWith("desktop")) return "Always allow in this app";
+		if (tool === "memory_save") return "Always allow saving to memory";
+		return "Always allow";
+	}
+
+	/** The prompt takes focus so Enter allows once and Esc declines, without reaching for the mouse. */
+	function focusOnShow(node: HTMLElement) {
+		queueMicrotask(() => node.focus());
+	}
 </script>
+
+<p class="sr-only" aria-live="polite">{announcement}</p>
 
 <div class="reply">
 	{#if reply.title}
@@ -79,8 +104,8 @@
 				<p class="note">{ask.decided === "deny" ? "Declined." : ask.decided === "always" ? "Allowed, and won't ask again." : "Allowed once."}</p>
 			{:else}
 				<div class="choices">
-					<button type="button" class="accept" onclick={() => app.decidePermission(ask, "allow_once")}>Allow once</button>
-					<button type="button" onclick={() => app.decidePermission(ask, "always")}>Always allow this command</button>
+					<button type="button" class="accept" use:focusOnShow onclick={() => app.decidePermission(ask, "allow_once")}>Allow once</button>
+					<button type="button" onclick={() => app.decidePermission(ask, "always")}>{alwaysLabel(ask.tool)}</button>
 					<button type="button" onclick={() => app.decidePermission(ask, "deny")}>Deny</button>
 				</div>
 			{/if}
@@ -109,6 +134,15 @@
 </div>
 
 <style>
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
 	.drawing {
 		display: flex;
 		align-items: baseline;

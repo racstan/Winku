@@ -3,7 +3,23 @@
 import DOMPurify from "dompurify";
 import { Marked } from "marked";
 
-const marked = new Marked({ gfm: true, breaks: false, async: false });
+const marked = new Marked({
+	gfm: true,
+	breaks: false,
+	async: false,
+	renderer: {
+		// Pictures aren't loaded in the bar (privacy and CSP), but they shouldn't vanish either:
+		// show the alt text as a link to the picture.
+		image({ href, text }) {
+			const label = escapeHtml(text.trim() || "Picture");
+			return /^https?:\/\//i.test(href) ? `<a href="${escapeHtml(href)}">${label}</a>` : `<span>${label}</span>`;
+		},
+	},
+});
+
+function escapeHtml(value: string): string {
+	return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
 
 export function renderMarkdown(text: string): string {
 	const html = marked.parse(text) as string;

@@ -203,7 +203,11 @@
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
-			if (app.needsConnect) return;
+			if (app.needsConnect) {
+				// Nothing can be sent yet: take the user to the Connect form instead of doing nothing.
+				document.querySelector<HTMLElement>(".connect input, .connect button")?.focus();
+				return;
+			}
 			if (dictating) return;
 			const value = text;
 			text = "";
