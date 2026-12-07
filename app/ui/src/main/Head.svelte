@@ -293,6 +293,7 @@
 			eyeSize={d.eye}
 			spacing={d.spacing}
 			animate={app.eyes.animate}
+			working={app.eyes.working}
 			reduceMotion={app.eyes.reduceMotion}
 			{follow}
 			gaze={app.eyes.gaze}
