@@ -36,6 +36,8 @@ interface ActiveReply {
 	promptSpoken: boolean;
 	/** Winku stopped the run itself (cut-off tool call, thinking too long): it ends with `error`, not as aborted. */
 	stopped?: boolean;
+	/** Characters streamed so far into each tool call of the current assistant message, by content index. */
+	toolChars?: Map<number, number>;
 }
 
 /**
@@ -68,6 +70,56 @@ export const THINK_CAP_MS = 10 * 60_000;
 
 /** The error when a model call hit THINK_CAP_MS. */
 export const THOUGHT_TOO_LONG = "The model thought for 10 minutes without answering, so Winku stopped it. Try a lower thinking level.";
+
+/** Shell tools: no real command is anywhere near RUNAWAY_COMMAND_CHARS long. */
+const SHELL_TOOLS = new Set(["powershell", "bash"]);
+
+/**
+ * A shell command still streaming past this many characters is a model stuck repeating itself
+ * (seen: one PowerShell line repeated for 130k tokens, 20 minutes, until the output limit).
+ */
+export const RUNAWAY_COMMAND_CHARS = 20_000;
+
+/** The same for any other tool call: a file being written may be long, but not this long. */
+export const RUNAWAY_TOOL_CHARS = 400_000;
+
+/** The error when a tool call ran away. */
+export const RAN_AWAY = "The model got stuck repeating itself while writing a command, so Winku stopped it. Try again, or pick another model.";
+
+/**
+ * The history as the model should see it: a tool call the output limit cut off is left out with
+ * its "not executed" result. pi drops stopped and failed replies the same way, but keeps these,
+ * so each later message resent the cut-off call (often tens of thousands of tokens of a model
+ * repeating itself) and pi's "Re-issue the tool call" note, and the model went straight back to
+ * the stopped request, even on "hi". The assistant message stays when it also wrote text.
+ */
+export function dropCutOffToolCalls<T extends { role: string }>(messages: T[]): T[] {
+	const dropped = new Set<string>();
+	const out: T[] = [];
+	for (const message of messages) {
+		const m = message as unknown as { role: string; stopReason?: string; content?: unknown; toolCallId?: string };
+		if (m.role === "assistant" && m.stopReason === "length" && Array.isArray(m.content)) {
+			const blocks = m.content as { type: string; id?: string }[];
+			const calls = blocks.filter((b) => b.type === "toolCall");
+			if (calls.length > 0) {
+				for (const call of calls) if (call.id) dropped.add(call.id);
+				const kept = blocks.filter((b) => b.type === "text");
+				if (kept.length > 0) out.push({ ...message, content: kept });
+				continue;
+			}
+		}
+		if (m.role === "toolResult" && m.toolCallId && dropped.has(m.toolCallId)) continue;
+		out.push(message);
+	}
+	return out;
+}
+
+/** Apply dropCutOffToolCalls to every request the session sends, after its other transforms. */
+export function installCutOffDrop(session: AgentSession): void {
+	const agent = session.agent;
+	const previous = agent.transformContext;
+	agent.transformContext = async (messages, signal) => dropCutOffToolCalls(previous ? await previous(messages, signal) : messages);
+}
 
 export class Replies {
 	private session: AgentSession | undefined;
@@ -246,6 +298,18 @@ export class Replies {
 		this.emit({ type: "drawing", id: active.id, toolCallId: block.id, title });
 	}
 
+	/** A tool call grew past its RUNAWAY limit while streaming: stop the run (it ends as aborted, so pi drops it). */
+	private ranAway(active: ActiveReply, delta: { contentIndex: number; delta: string; partial: { content: unknown[] } }): boolean {
+		if (active.stopped) return true;
+		const chars = (active.toolChars ??= new Map());
+		const size = (chars.get(delta.contentIndex) ?? 0) + delta.delta.length;
+		chars.set(delta.contentIndex, size);
+		const name = (delta.partial.content[delta.contentIndex] as { name?: string } | undefined)?.name ?? "";
+		if (size <= (SHELL_TOOLS.has(name) ? RUNAWAY_COMMAND_CHARS : RUNAWAY_TOOL_CHARS)) return false;
+		this.stopWith(active, RAN_AWAY);
+		return true;
+	}
+
 	private said(active: ActiveReply, blocks: string[]): void {
 		for (const text of blocks) {
 			// A mood tag belongs at the very end of the reply, but models slip it in anywhere.
@@ -286,6 +350,7 @@ export class Replies {
 					this.active.stripper = new MoodStripper();
 					this.active.say = this.active.speak ? new SayStripper() : undefined;
 					this.active.shown = false;
+					this.active.toolChars = new Map();
 				}
 				return;
 			}
@@ -299,6 +364,7 @@ export class Replies {
 				const active = this.active;
 				const delta = event.assistantMessageEvent;
 				if (active && (delta.type === "text_delta" || delta.type === "toolcall_start")) this.disarmCap();
+				if (active && delta.type === "toolcall_delta" && this.ranAway(active, delta)) return;
 				if (active && (delta.type === "toolcall_start" || delta.type === "toolcall_delta")) return this.drawing(active, delta);
 				if (active && delta.type === "thinking_delta") {
 					if (delta.delta) this.emit({ type: "thinking_delta", id: active.id, delta: delta.delta });

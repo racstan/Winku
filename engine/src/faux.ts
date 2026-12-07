@@ -35,6 +35,8 @@ export interface FauxStep {
 	echoModel?: boolean;
 	/** Reply with "session=<id>", the sessionId of the request (pi sends it as x-opencode-session). */
 	echoSession?: boolean;
+	/** Reply with "roles: system,user,assistant(stop),…", the messages in the request, in order (an assistant's stop reason in brackets). */
+	echoRoles?: boolean;
 	/** Reply with "tools: a,b,c", the tool names sent with the request, sorted. */
 	echoTools?: boolean;
 	/** Reply with "images:<n> removed:<m>": image blocks and "[screenshot removed]" notes across the whole request. */
@@ -86,6 +88,7 @@ export function createFauxProvider(modelIds: string[], options: FauxOptions = {}
 			if (step.echoSystemPrompt) return fauxAssistantMessage(getCurrentSystemPrompt(context.messages));
 			if (step.echoThread) return fauxAssistantMessage(context.messages.filter((m) => m.role === "user").map((m) => userText(m).text).join("\n---\n"));
 			if (step.echoModel) return fauxAssistantMessage(`${model.id} reasoning=${options?.reasoning ?? "off"}`);
+			if (step.echoRoles) return fauxAssistantMessage(`roles: ${context.messages.map((m) => (m.role === "assistant" ? `assistant(${m.stopReason})` : m.role)).join(",")}`);
 			if (step.echoSession) return fauxAssistantMessage(`session=${options?.sessionId ?? ""}`);
 			if (step.echoTools) {
 				const names = getCurrentTools(context.messages).map((t) => t.name).sort();

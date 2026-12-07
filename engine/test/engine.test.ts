@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import type { HistoryEntry, ModelInfo, OutboundMessage, ProviderInfo, TranscriptItem } from "../src/protocol.ts";
 import { deltas, EngineProcess, removeTempDirs } from "./harness.ts";
-import { lastTurnStopped, OUT_OF_ROOM, THOUGHT_TOO_LONG } from "../src/reply.ts";
+import { dropCutOffToolCalls, lastTurnStopped, OUT_OF_ROOM, RAN_AWAY, THOUGHT_TOO_LONG } from "../src/reply.ts";
 
 const running: EngineProcess[] = [];
 function start(): EngineProcess {
@@ -169,6 +169,56 @@ test("a tool call cut off by the output limit ends the reply with an error inste
 	expect(third.end.text).not.toContain("previous=");
 	const transcript = await engine.callOk<TranscriptItem[]>({ type: "transcript" });
 	expect(JSON.stringify(transcript.filter((t) => t.kind === "user"))).not.toContain("previous=");
+	await engine.shutdown();
+}, T);
+
+test("a cut-off tool call and its result are left out of what the model sees next", async () => {
+	const engine = start();
+	await engine.configure({
+		faux: {
+			replies: [
+				{ toolCalls: [{ name: "ls", arguments: { path: "x".repeat(50) } }], cutOff: true },
+				{ echoRoles: true },
+				{ echoRoles: true },
+				{ echoRoles: true },
+			],
+		},
+	});
+	await engine.prompt("tidy my desktop");
+	const next = await engine.prompt("hi");
+	// No cut-off call and no "Re-issue the tool call" result. (pi's aborted follow-up call is
+	// still here; every provider leaves aborted replies out, in pi-ai's transform-messages.)
+	expect(next.end.text).toContain("roles: system,user,");
+	expect(next.end.text).not.toContain("assistant(length)");
+	expect(next.end.text).not.toContain("toolResult");
+	await engine.shutdown();
+}, T);
+
+test("dropCutOffToolCalls keeps text and other turns, and drops only the cut-off calls' results", () => {
+	const messages = [
+		{ role: "user", content: "tidy" },
+		{ role: "assistant", stopReason: "length", content: [{ type: "text", text: "Sure." }, { type: "toolCall", id: "a" }] },
+		{ role: "toolResult", toolCallId: "a", content: [] },
+		{ role: "assistant", stopReason: "toolUse", content: [{ type: "toolCall", id: "b" }] },
+		{ role: "toolResult", toolCallId: "b", content: [] },
+		{ role: "assistant", stopReason: "length", content: [{ type: "text", text: "cut" }] },
+	];
+	const out = dropCutOffToolCalls(messages);
+	expect(out.map((m) => m.role)).toEqual(["user", "assistant", "assistant", "toolResult", "assistant"]);
+	expect(out[1]).toMatchObject({ content: [{ type: "text", text: "Sure." }] });
+	expect(out[4]).toBe(messages[5]);
+});
+
+test("a shell command that keeps growing while it streams is stopped with an error", async () => {
+	const engine = start();
+	const command = "Get-ChildItem $desktop | Out-Null; ".repeat(1200);
+	await engine.configure({
+		faux: { replies: [{ toolCalls: [{ name: "powershell", arguments: { command } }] }, { echoUser: true }, { echoUser: true }] },
+	});
+	const { records, end } = await engine.prompt("tidy my desktop");
+	expect(records.find((r) => r.type === "error")).toMatchObject({ message: RAN_AWAY });
+	expect(records.some((r) => r.type === "tool_start")).toBe(false);
+	expect(end.aborted).toBe(false);
 	await engine.shutdown();
 }, T);
 
