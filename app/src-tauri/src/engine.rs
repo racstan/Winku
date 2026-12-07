@@ -31,6 +31,17 @@ pub const ENGINE_EVENT: &str = "engine";
 /// How long `engine_call` waits for a Result. Generous because test_connection and
 /// list_models go over the network.
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// For the calls that can run long: an extension install (download, then load) and the memory
+/// tidy (a Quick-model call).
+pub const LONG_CALL_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// How long `engine_call` waits for this Command's Result.
+fn call_timeout(message: &Value) -> Duration {
+    match message["type"].as_str() {
+        Some("extension_install" | "memory_tidy") => LONG_CALL_TIMEOUT,
+        _ => CALL_TIMEOUT,
+    }
+}
 
 type Pending = HashMap<String, oneshot::Sender<Value>>;
 
@@ -116,6 +127,7 @@ impl Engine {
         if !message.is_object() {
             return Err("engine_call: message must be an object".into());
         }
+        let timeout = call_timeout(&message);
         let id = format!("shell-{}", self.next_id.fetch_add(1, Ordering::Relaxed));
         message["id"] = json!(id);
         let (tx, rx) = oneshot::channel();
@@ -130,7 +142,7 @@ impl Engine {
                 .remove(&id);
             return Err(e);
         }
-        let result = match tokio::time::timeout(CALL_TIMEOUT, rx).await {
+        let result = match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => return Err("the engine stopped before answering".into()),
             Err(_) => {
@@ -140,7 +152,7 @@ impl Engine {
                     .remove(&id);
                 return Err(format!(
                     "the engine did not answer within {}s",
-                    CALL_TIMEOUT.as_secs()
+                    timeout.as_secs()
                 ));
             }
         };
@@ -542,6 +554,15 @@ fn engine_path() -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn slow_calls_wait_longer() {
+        assert_eq!(call_timeout(&json!({ "type": "list_models" })), CALL_TIMEOUT);
+        assert_eq!(call_timeout(&json!({})), CALL_TIMEOUT);
+        for kind in ["extension_install", "memory_tidy"] {
+            assert_eq!(call_timeout(&json!({ "type": kind })), LONG_CALL_TIMEOUT);
+        }
+    }
 
     #[test]
     fn settings_hears_memory_events() {
