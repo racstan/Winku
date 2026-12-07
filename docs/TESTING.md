@@ -36,6 +36,8 @@ $env:BASE_URL = "http://127.0.0.1:5173"; bun run demo-shots thinking tools   # s
 
 Output in `app/.screenshots/demo/`: `<demo>-1-thinking-open.png`, `-4-folded.png`, `-5-expanded.png`, `-6-done.png` (the tools demo adds `-2-tool-running` and `-3-tool-failed`, long adds `-2-thinking-late`) and `<demo>.webm`, a recording of the whole run. The `long` demo takes about a minute.
 
+For the motion itself (the eyes' life while listening, drawing and changing mood, and the bar opening and closing), `node scripts/life-video.mjs` with the same `BASE_URL` records the gallery's sequence player and the mock app to `app/.screenshots/life/`. `bun run motion-check` checks the motion budget (nothing runs at idle, reduced motion is still).
+
 ## The real app on a scripted model
 
 `WINKU_FAUX_SCRIPT` runs the real app (window, hotkeys, typing) on the scripted `winku-faux` model instead of a provider. It sends no prompt and does not exit: you type, and the model answers from the script.
