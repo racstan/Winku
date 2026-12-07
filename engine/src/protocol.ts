@@ -435,7 +435,7 @@ export type Command =
 	/** Run the configured web search once. Result data: { results: SearchResult[] } (the first 3). */
 	| { type: "search_test"; id: string; query: string }
 	/** Result data: ModelInfo[]. For custom providers the engine calls GET {baseUrl}/models. */
-	| { type: "list_models"; id: string; provider: ProviderConfig; apiKey?: string }
+	| { type: "list_models"; id: string; provider: ProviderConfig; apiKey?: string; /** Ask the provider for its current list (catalog providers that list over the network). */ refresh?: boolean }
 	/** Sends a tiny request (and a tiny image, to detect image support).
 	 *  Result data: { ok: boolean; supportsImages: boolean; error?: string; errorKind?: ErrorKind }. */
 	| { type: "test_connection"; id: string; provider: ProviderConfig; apiKey?: string; model: string }

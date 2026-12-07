@@ -82,8 +82,26 @@ pub fn engine_send(engine: State<'_, Engine>, message: Value) -> Result<(), Stri
 }
 
 #[tauri::command]
-pub async fn engine_call(engine: State<'_, Engine>, message: Value) -> Result<Value, String> {
+pub async fn engine_call(engine: State<'_, Engine>, mut message: Value) -> Result<Value, String> {
+    with_saved_key(&mut message, || secrets::read(Account::ApiKey));
     engine.call(message).await
+}
+
+/// `list_models` with `useSavedKey`: Settings asks for the saved provider's models without ever
+/// holding its key, so the shell fills `apiKey` from the credential store here. A key typed in
+/// the form (already in `apiKey`) wins.
+fn with_saved_key(message: &mut Value, read: impl FnOnce() -> Result<Option<String>, String>) {
+    let Some(object) = message.as_object_mut() else {
+        return;
+    };
+    let wanted = object.remove("useSavedKey").and_then(|v| v.as_bool()) == Some(true);
+    let is_list = object.get("type").and_then(Value::as_str) == Some("list_models");
+    if !wanted || !is_list || object.get("apiKey").is_some_and(|k| !k.is_null()) {
+        return;
+    }
+    if let Ok(Some(key)) = read() {
+        object.insert("apiKey".into(), Value::String(key));
+    }
 }
 
 /// Settings > Tools > Web search > Test search: runs the saved provider once in the engine and
@@ -411,6 +429,28 @@ fn is_web_url(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::with_saved_key;
+
+    #[test]
+    fn saved_key_fills_list_models_only() {
+        let key = || Ok(Some("saved".to_string()));
+        let mut m = serde_json::json!({ "type": "list_models", "useSavedKey": true });
+        with_saved_key(&mut m, key);
+        assert_eq!(m, serde_json::json!({ "type": "list_models", "apiKey": "saved" }));
+
+        let mut typed = serde_json::json!({ "type": "list_models", "useSavedKey": true, "apiKey": "typed" });
+        with_saved_key(&mut typed, key);
+        assert_eq!(typed["apiKey"], "typed");
+
+        let mut other = serde_json::json!({ "type": "test_connection", "useSavedKey": true });
+        with_saved_key(&mut other, key);
+        assert!(other.get("apiKey").is_none());
+
+        let mut unasked = serde_json::json!({ "type": "list_models" });
+        with_saved_key(&mut unasked, key);
+        assert!(unasked.get("apiKey").is_none());
+    }
+
     use super::is_web_url;
 
     #[test]

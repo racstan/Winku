@@ -91,6 +91,10 @@ const MODELS: ModelInfo[] = [
 	{ id: "claude-haiku-4-5", name: "Claude Haiku 4.5", supportsImages: true, contextWindow: 200_000, thinkingLevels: ["off", "low", "medium", "high"] },
 	{ id: "claude-opus-4-1", name: "Claude Opus 4.1", supportsImages: true, contextWindow: 200_000, thinkingLevels: ["off", "low", "medium", "high", "max"] },
 ];
+/** What Refresh adds in the mock, enough for the model list's search box to show. */
+const LIVE_MODELS: ModelInfo[] = ["kimi-k3", "glm-5.3", "glm-5.3-flash", "deepseek-v4-pro", "qwen4-max", "minimax-m3", "mimo-v2.5-pro", "grok-4.7"].map(
+	(id) => ({ id, name: id, supportsImages: false, contextWindow: 128_000, thinkingLevels: ["off", "low", "medium", "high"] }),
+);
 
 const LONG_REPLY = `## Files ready for review
 
@@ -396,7 +400,8 @@ export function createMockShell(): ShellImpl {
 				extensions = [];
 				return undefined;
 			case "list_models":
-				return MODELS;
+				// Refresh asks the provider: it has more models than the built-in list.
+				return message.refresh ? [...MODELS, ...LIVE_MODELS] : MODELS;
 			case "test_connection":
 				return { ok: true, supportsImages: true };
 			case "voice_list":

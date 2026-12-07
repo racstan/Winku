@@ -19,8 +19,21 @@ export async function listProviders(): Promise<ProviderInfo[]> {
 	return shell.call<ProviderInfo[]>({ type: "list_providers" });
 }
 
-export async function listModels(provider: ProviderConfig, apiKey?: string): Promise<ModelInfo[]> {
-	return shell.call<ModelInfo[]>({ type: "list_models", provider, apiKey: apiKey || undefined });
+export interface ListOptions {
+	/** Ask the provider for its current list instead of the built-in one. */
+	refresh?: boolean;
+	/** With no key typed, the shell adds the saved one (Settings, for the saved provider). */
+	useSavedKey?: boolean;
+}
+
+export async function listModels(provider: ProviderConfig, apiKey?: string, options: ListOptions = {}): Promise<ModelInfo[]> {
+	return shell.call<ModelInfo[]>({
+		type: "list_models",
+		provider,
+		apiKey: apiKey || undefined,
+		...(options.refresh ? { refresh: true } : {}),
+		...(options.useSavedKey && !apiKey ? { useSavedKey: true } : {}),
+	});
 }
 
 export interface TestResult {

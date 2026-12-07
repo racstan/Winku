@@ -217,9 +217,21 @@ function numberField(record: Record<string, unknown>, names: string[]): number |
 	return undefined;
 }
 
-export async function listModels(provider: ProviderConfig, apiKey?: string): Promise<ModelInfo[]> {
+export async function listModels(provider: ProviderConfig, apiKey?: string, refresh = false): Promise<ModelInfo[]> {
 	if (provider.kind === "catalog") {
-		const runtime = await createRuntime({ provider });
+		const runtime = await createRuntime({ provider, apiKey });
+		if (refresh) {
+			// Providers that list their models over the network (OpenCode Go, OpenRouter, Ollama…)
+			// fetch it now; static ones are skipped and keep pi's built-in list.
+			const result = await runtime.refresh({
+				allowNetwork: true,
+				providers: [provider.id],
+				force: true,
+				signal: AbortSignal.timeout(15_000),
+			});
+			const error = result.errors.get(provider.id);
+			if (error) throw errorOf(error);
+		}
 		return runtime.getModels(provider.id).map(modelInfo);
 	}
 	checkEndpointUrl(provider.baseUrl);

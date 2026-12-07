@@ -203,6 +203,41 @@
 	const modelList = $derived(modelOptions(models));
 	/** Set when the provider is changed here: its models replace the last provider's ids. */
 	let providerChanged = false;
+	let modelsRefreshing = $state(false);
+	/** After Refresh: how many models came back, or why it failed. */
+	let modelsNote = $state("");
+	let modelsFailed = $state(false);
+	/** Only the newest listing lands: an older, slower one must not put back a shorter list. */
+	let listSeq = 0;
+	/** The provider last refreshed here: later listings for it (a new key, a save) stay live. */
+	let refreshedFor = "";
+	/** No key typed, and this is the saved provider: the shell lists with the saved key. */
+	const useSavedKey = $derived(
+		hasKey && !keyDraft.trim() && !!settings?.provider && providerId === (settings.provider.kind === "custom" ? CUSTOM : settings.provider.id),
+	);
+
+	const providerConfigId = (p: ReturnType<typeof providerConfig>) => (p.kind === "custom" ? CUSTOM : p.id);
+
+	async function refreshModels() {
+		modelsRefreshing = true;
+		modelsFailed = false;
+		modelsNote = "";
+		const seq = ++listSeq;
+		const id = providerId;
+		try {
+			const list = await listModels(providerConfig(id, baseUrl, []), keyDraft.trim(), { refresh: true, useSavedKey });
+			if (seq !== listSeq) return;
+			models = list;
+			refreshedFor = id;
+			modelsNote = list.length === 1 ? "1 model listed" : `${list.length} models listed`;
+		} catch (error) {
+			if (seq !== listSeq) return;
+			modelsFailed = true;
+			modelsNote = `Couldn't refresh: ${String(error).replace(/^Error: /, "")}`;
+		} finally {
+			modelsRefreshing = false;
+		}
+	}
 
 	// Provider extensions
 	let extensions: ExtensionInfo[] = $state([]);
@@ -358,11 +393,16 @@
 
 	$effect(() => {
 		const provider = providerConfig(providerId, baseUrl, []);
-		const key = keyDraft;
+		const key = keyDraft.trim();
+		const saved = useSavedKey;
 		if (!providerId || (custom && !baseUrl.trim())) return;
+		modelsNote = "";
+		modelsFailed = false;
 		const timer = setTimeout(() => {
-			listModels(provider, key)
+			const seq = ++listSeq;
+			listModels(provider, key, { useSavedKey: saved, refresh: refreshedFor === providerConfigId(provider) })
 				.then((list) => {
+					if (seq !== listSeq) return;
 					models = list;
 					if (!providerChanged) return;
 					providerChanged = false;
@@ -370,7 +410,9 @@
 					if (!ids.has(mainId.trim())) mainId = list[0]?.id ?? "";
 					if (!ids.has(quickId.trim())) quickId = "";
 				})
-				.catch(() => (models = []));
+				.catch(() => {
+					if (seq === listSeq) models = [];
+				});
 		}, 300);
 		return () => clearTimeout(timer);
 	});
@@ -1044,6 +1086,17 @@
 						</div>
 					{/if}
 
+					<div class="row">
+						<div class="label">
+							<span class="title">Model list</span>
+							<span class="desc" class:bad={modelsFailed} role="status">
+								{#if modelsRefreshing}Asking the provider…{:else if modelsNote}{modelsNote}{:else}{models.length} models known. Refresh to get the provider's newest.{/if}
+							</span>
+						</div>
+						<button type="button" class="btn" disabled={modelsRefreshing || !providerId} onclick={refreshModels}>
+							{modelsRefreshing ? "Refreshing…" : "Refresh"}
+						</button>
+					</div>
 					<div class="row">
 						<div class="label"><span class="title">Main model</span><span class="desc">Replies, tools and the conversation</span></div>
 						<div class="inline">

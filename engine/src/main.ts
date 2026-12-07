@@ -113,7 +113,7 @@ async function handle(message: Command): Promise<unknown> {
 		case "search_test":
 			return engine.searchTest(message.query);
 		case "list_models":
-			return listModels(message.provider, message.apiKey);
+			return listModels(message.provider, message.apiKey, message.refresh);
 		case "test_connection":
 			return testConnection(
 				message.provider,

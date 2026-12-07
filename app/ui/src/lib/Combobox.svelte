@@ -23,7 +23,8 @@
 	// A text field with a list to pick from, for model ids: the list is a suggestion, and any id
 	// typed in is kept as it is. Replaces <datalist>, which only lists entries matching what is
 	// already in the field (so a filled-in field hides all the others) and can't be styled.
-	// Clicking the field or pressing Down shows everything; typing narrows the list.
+	// Clicking the field or pressing Down shows everything; typing narrows the list. A long list
+	// gets a search box of its own, so it can be searched without clearing the chosen id.
 	// `inline`: the list opens in the page's flow (see Select.svelte).
 	import { tick } from "svelte";
 
@@ -53,17 +54,27 @@
 	let root: HTMLDivElement | undefined = $state();
 	let list: HTMLDivElement | undefined = $state();
 	let input: HTMLInputElement | undefined = $state();
+	let search: HTMLInputElement | undefined = $state();
+	/** What's typed in the list's own search box. */
+	let query = $state("");
 
-	const shown = $derived(filtering ? matching(options, value) : options);
+	/** Long lists get their own search box. */
+	const searchable = $derived(options.length > 8);
+	const shown = $derived(query.trim() ? matching(options, query) : filtering ? matching(options, value) : options);
 
-	async function show(browse: boolean) {
+	async function show(browse: boolean, focusSearch = false) {
 		if (options.length === 0) return;
 		filtering = !browse;
+		if (!open) query = "";
 		active = shown.findIndex((o) => o.value === value.trim());
-		if (open) return reveal();
+		if (open) {
+			if (focusSearch) search?.focus();
+			return reveal();
+		}
 		above = false;
 		open = true;
 		await tick();
+		if (focusSearch) search?.focus();
 		if (!inline && root && list) {
 			const box = root.getBoundingClientRect();
 			const below = window.innerHeight - box.bottom;
@@ -75,6 +86,7 @@
 	function hide() {
 		open = false;
 		filtering = false;
+		query = "";
 	}
 
 	function pick(option: ComboOption) {
@@ -95,6 +107,23 @@
 		void tick().then(() => {
 			list?.querySelector<HTMLElement>(`#${id}-${active}`)?.scrollIntoView({ block: "nearest" });
 		});
+	}
+
+	function onSearchInput() {
+		active = shown.length > 0 ? 0 : -1;
+		reveal();
+	}
+
+	function onSearchKeydown(event: KeyboardEvent) {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			hide();
+			input?.focus();
+			return;
+		}
+		if (event.key === "Tab") return hide();
+		onkeydown(event);
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -166,7 +195,7 @@
 				onclick={() => {
 					input?.focus();
 					if (open) hide();
-					else void show(true);
+					else void show(true, searchable);
 				}}
 			>
 				<svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg>
@@ -174,7 +203,24 @@
 		{/if}
 	</div>
 	{#if open}
-		<div bind:this={list} id="{id}-list" class="list" class:above role="listbox" aria-label={label} tabindex="-1">
+		<div bind:this={list} class="list" class:above>
+			{#if searchable}
+				<input
+					bind:this={search}
+					bind:value={query}
+					class="search"
+					type="search"
+					aria-label="Search {label.toLowerCase()} list"
+					aria-controls="{id}-list"
+					aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
+					placeholder="Search {options.length} models"
+					autocomplete="off"
+					spellcheck="false"
+					oninput={onSearchInput}
+					onkeydown={onSearchKeydown}
+				/>
+			{/if}
+			<div id="{id}-list" class="options" role="listbox" aria-label={label} tabindex="-1">
 			{#each shown as option, i (i)}
 				<!-- svelte-ignore a11y_click_events_have_key_events -->
 				<div
@@ -193,8 +239,13 @@
 					{#if option.hint}<span class="hint">{option.hint}</span>{/if}
 				</div>
 			{:else}
-				<p class="none">No listed model matches. Winku will use <span class="mono">{value.trim()}</span> as typed.</p>
+				{#if query.trim()}
+					<p class="none">No model matches “{query.trim()}”.</p>
+				{:else}
+					<p class="none">No listed model matches. Winku will use <span class="mono">{value.trim()}</span> as typed.</p>
+				{/if}
 			{/each}
+			</div>
 		</div>
 	{/if}
 </div>
@@ -269,15 +320,27 @@
 		min-width: 100%;
 		width: max-content;
 		max-width: min(420px, calc(100vw - 32px));
-		max-height: 264px;
-		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
 		padding: 4px;
 		border-radius: 10px;
 		border: 1px solid var(--line-strong);
 		background: var(--menu);
 		box-shadow: 0 10px 28px rgb(0 0 0 / 0.45);
+	}
+	.options {
+		max-height: 256px;
+		overflow-y: auto;
 		outline: none;
 		overscroll-behavior: contain;
+	}
+	.list .search {
+		flex: none;
+		height: 30px;
+		margin-bottom: 4px;
+		padding: 0 9px;
+		border-radius: 6px;
+		background: rgb(var(--ink) / 0.05);
 	}
 	.list.above {
 		top: auto;
@@ -288,8 +351,10 @@
 		width: auto;
 		max-width: none;
 		margin-top: 4px;
-		max-height: 184px;
 		box-shadow: none;
+	}
+	.inline .options {
+		max-height: 184px;
 	}
 	.option {
 		display: flex;
