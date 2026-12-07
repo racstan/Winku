@@ -165,10 +165,10 @@ pub struct Scheduler {
 impl Scheduler {
     /// Loads `tasks.json` and does the restart pass. Its effects (notices, watches to start)
     /// wait for `start`.
-    pub fn open(data_dir: PathBuf) -> Self {
+    pub fn open(data_dir: PathBuf, hold_watches: bool) -> Self {
         let jobs = tasks::load(&data_dir);
         let saved = tasks::serialize(&jobs);
-        let tasks = Tasks::restore(jobs, now_ms());
+        let tasks = Tasks::restore(jobs, now_ms(), hold_watches);
         Self {
             data_dir,
             tasks: Mutex::new(tasks),
