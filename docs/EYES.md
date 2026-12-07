@@ -20,6 +20,22 @@ The eyes show what Winku is doing. They turn teal while you talk, amber while th
 
 You can make them Small, Medium or Large, or hide them, in Settings > Appearance.
 
+## Life while busy, and variety
+
+Beyond the pose of each look, the face keeps doing small things. The code is `app/ui/src/lib/eyes/life.ts` (what, how often, never the same twice in a row) played by `Eyes.svelte`.
+
+| Look | What it does now and then | Glow breathes |
+|---|---|---|
+| Thinking | the gaze wanders and glances up, a thoughtful squint, a blink, a slow sway of the head, a brow lifts, the mouth purses and shifts to a side | slowly (3 s), eyes stay amber |
+| Working (a tool runs) | quicker looks and peeks, small nods, short blinks, brows | faster (2 s) |
+| Listening | leans in, nods, brows lift, blinks | 1.5 s |
+| Speaking | a little head bob with the words, brows on emphasis, blinks, a gentle sway | 2.2 s |
+| Drawing | squints at the page, tiny peeks, the mouth shifts, brows | 2.6 s |
+
+Gaps between gestures are uneven (now and then a longer still moment). A **change of look** (a mood, an activity, a wake-up) plays one of six ways on top of its colour and shape change: a hop, a tilt, a blink, a look away, a squash or a sweep, never the same one twice in a row. Idle micro-life adds a head tilt and a look around to the curious face, squint and double blink (also never repeated), and glances come in a few shapes. The bar opening crouches and then stretches and settles, closing squeezes and springs back; a reply bubble arrives in one of four ways (a plain rise, a slight turn either way, a bigger swell); chips float in from below; the dot field gains texture (a wobbling ring, a second layer of drift and the odd twinkle while thinking, phrases in the voice meter).
+
+All of it is compositor-only (translate, scale, rotate, opacity) on timers, runs only while the bar shows, and stops with reduced motion, asleep or hidden. `eyes.motion` has two new switches, `life` and `transition`, each with on, speed, frequency and intensity like the others.
+
 ## Colours
 
 Only what Winku is doing has a colour of its own: teal while listening, amber while thinking, lavender while speaking, lime while drawing, coral for an error and near-white for a fresh start. Every feeling, micro-face and shake stage (angry, disgusted, calm, dizzy, the shake's spirals and the rest) stays in the eye colour you chose in Settings > Appearance, as do the mouth, nose and the dot field's bursts, hearts included. The tear, the sweat drop and the blush keep their own colours.
