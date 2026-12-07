@@ -16,9 +16,47 @@ The eyes show what Winku is doing. They turn teal while you talk, amber while th
 
 - **More moods.** Besides happy, hearts, sad, surprised and pondering, the model can show curious, confused, proud, excited, annoyed, embarrassed, bored and a wink, by ending a reply with the matching hidden mood tag. The everyday feelings are there too: angry, scared, disgusted, sorry, grateful, calm, laughing, amazed, determined, nervous, sympathetic, disappointed, frustrated, dizzy and sleepy. After a really hard mouse shake the relieved look sweats, and the drop gets wiped away.
 - **Alive at rest.** With the bar hidden the eyes still blink or glance now and then, make a small face about once a minute, follow the pointer, and on Windows glance at the text box you type in. There is no switch for it; the OS "reduce motion" setting keeps them still.
-- **Appearance.** For a cuter pet, Settings > Appearance dresses the pill up. One page has the theme, head hair (a tuft, bangs, a bun, curls, spikes, a swept quiff, side bangs, a bob, long straight hair, long waves, a ponytail or pigtails), eyebrows (soft, natural, thick or arched), eyelashes (feminine or masculine), the eye colour, a mustache (classic, handlebar, pencil or walrus) and a beard (stubble, goatee, chinstrap or full). Every part is off by default and has its own colour; the mustache and beard follow the hair colour unless given their own. The lashes close with every blink; the eyebrows follow each eye's slant, tilt and lid level without squashing during blinks; the hair sits on top of the pill and may rise well above it, bangs fall to just above the brows, and the long styles frame the pill, falling down its sides and past its bottom; the mustache sits under the eyes and the beard hugs the pill's lower curve. None adds any animation of its own.
+- **Appearance.** For a cuter pet, Settings > Appearance dresses the pill up. One page has the theme, head hair (a tuft, bangs, a bun, curls, spikes, a swept quiff, side bangs, a bob, long straight hair, long waves, a ponytail or pigtails), eyebrows (soft, natural, thick or arched), eyelashes (feminine or masculine), the eye colour, a nose and a mouth (see "The mouth and nose" below), a mustache (classic, handlebar, pencil or walrus) and a beard (stubble, goatee, chinstrap or full). Every part but the mouth is off by default and has its own colour (the nose and mouth take the eye colour); the mustache and beard follow the hair colour unless given their own. The lashes close with every blink; the eyebrows follow each eye's slant, tilt and lid level without squashing during blinks; the hair sits on top of the pill and may rise well above it, bangs fall to just above the brows, and the long styles frame the pill, falling down its sides and past its bottom; the mustache sits under the eyes and the beard hugs the pill's lower curve. None but the mouth and nose adds any animation of its own.
 
 You can make them Small, Medium or Large, or hide them, in Settings > Appearance.
+
+## The mouth and nose
+
+Winku has a mouth by default, and can have a nose. Settings > Appearance picks them, with buttons under the preview to try a few moods:
+
+- **Mouth:** Line (the default: a soft glowing curve), Cartoon (an outlined mouth with a dark inside, teeth and a tongue when it opens), Cat (a little ω), Dot (a small dot that stretches into a smile or an O), or None.
+- **Nose:** None (the default), Button (a small round nose with a highlight), Cat (a rounded triangle) or Curve (a little side hook).
+
+Both are drawn in the eye colour, so they turn teal, amber or lavender with the eyes, and sit inside the eye pair: they tilt with head poses, turn toward the pointer with the eyes, and scale with the eye size. The nose sits just under the gap between the eyes and the mouth under it; a mustache covers the mouth's top and moves it a little lower. Every look below has its own mouth, and one look morphs into the next in about a quarter second. The code is `app/ui/src/lib/eyes/mouth.ts` (the shapes) and `Mouth.svelte`.
+
+| Look | Mouth | Nose |
+|---|---|---|
+| Idle, cleared, calm, grateful, hover | a gentle smile (wider for hover and grateful) | still |
+| Listening | a small round "o" that pulses | lifts a little |
+| Thinking, pondering | a small wavy line pushed to one side | still |
+| Speaking | half open, talking: opens and closes in a soft rhythm | still |
+| Drawing | a little sideways smile with the tongue out, concentrating | still |
+| Happy, hearts, proud | a big smile (open for happy; a smirk for proud) | scrunches up a little for happy |
+| Laughing, excited | wide open grin with the tongue | scrunches up for laughing |
+| Wink | a cheeky smirk with the tongue out | still |
+| Sad, sorry, disappointed | a frown (a little wobbly for sorry) | drops a little for sad |
+| Surprised, amazed | a round O (bigger for amazed) | lifts |
+| Curious | a small, slightly open, lopsided mouth | twitches now and then |
+| Confused, embarrassed, nervous, dizzy, error | a wobbly line (gritted for nervous) | still |
+| Annoyed, bored | a flat, lopsided line | flares a little for annoyed |
+| Angry, frustrated, determined | gritted teeth in a frown (closer to flat for determined) | flares |
+| Scared | open and shaky, teeth showing | lifts and narrows |
+| Disgusted | a twisted "blegh" with the tongue | wrinkles, with lines above it |
+| Sympathetic | a soft, small smile | still |
+| Sleepy | a yawn (an open O) | drops a little |
+| Sleeping | a tiny O that breathes slowly | drops |
+| Squint | a small smirk | still |
+| Rattled, overloaded | open and wavy | still |
+| Reeling | gritted and wavy | scrunched, with wrinkle lines |
+| Dazed | a loose wavy line to one side | still |
+| Relieved (+ sweat) | a small "phew" O in a smile | still |
+
+The talking, listening pulse, sleeping breath and nose twitch run only while the bar is showing and motion is allowed; with the OS "reduce motion" setting each look is a still shape, and looks change without easing.
 
 ## Trigger map
 

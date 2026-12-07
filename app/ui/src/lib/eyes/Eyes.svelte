@@ -7,7 +7,8 @@
 	import { untrack } from "svelte";
 	import { cubicOut } from "svelte/easing";
 	import { Tween } from "svelte/motion";
-	import { type BrowId, type LashId, onFace, partColours, THEMES, type ThemeId } from "../appearance.ts";
+	import { type BrowId, type LashId, type MouthId, type MustacheId, type NoseId, onFace, partColours, THEMES, type ThemeId } from "../appearance.ts";
+	import Mouth from "./Mouth.svelte";
 	import { browParts, lashParts, type LashShape } from "./addons.ts";
 	import { faceState } from "../appearance.svelte.ts";
 	import type { Motion } from "./motion.ts";
@@ -52,9 +53,14 @@
 		onsaccade?: (from: [number, number], to: [number, number]) => void;
 		/** Confusion pressure, 0…1 (the shake stages come in as `expression`). */
 		pressure?: number;
+		/** The mouth and nose (Mouth.svelte); when not given, the page's own choice. */
+		mouth?: MouthId;
+		nose?: NoseId;
+		/** The mustache over the mouth, which then sits a little lower; when not given, the page's own. */
+		mustache?: MustacheId;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0 }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0, mouth, nose, mustache }: Props = $props();
 
 	const uid = $props.id();
 	const rawLook = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
@@ -153,6 +159,8 @@
 	// The lashes and eyebrows: their own colour, or dark on a light face and a soft light colour on a dark one.
 	const lashKind = $derived(lashes ?? faceState.lashes);
 	const browKind = $derived(brows ?? faceState.brows);
+	const mouthKind = $derived(mouth ?? faceState.mouth);
+	const noseKind = $derived(nose ?? faceState.nose);
 	const inks = $derived(
 		partColours({ ...faceState, lashColour: lashColour === undefined ? faceState.lashColour : lashColour, browColour: browColour === undefined ? faceState.browColour : browColour }, theme ?? faceState.theme),
 	);
@@ -655,6 +663,9 @@
 					{/if}
 				{/each}
 			</div>
+			{#if mouthKind !== "none" || noseKind !== "none"}
+				<Mouth mouth={mouthKind} nose={noseKind} {expression} colour={look.colour} {eyeSize} {width} mustache={mustache ?? faceState.mustache} {animate} {reduceMotion} />
+			{/if}
 		</div>
 	</div>
 

@@ -29,6 +29,14 @@
 		MUSTACHE_IDS,
 		MUSTACHE_LABELS,
 		mustacheOf,
+		MOUTH_IDS,
+		MOUTH_LABELS,
+		mouthOf,
+		NOSE_IDS,
+		NOSE_LABELS,
+		noseOf,
+		type MouthId,
+		type NoseId,
 		type BeardId,
 		type BrowId,
 		type HairId,
@@ -91,6 +99,7 @@
 		{ state: "drawing", label: "Drawing" },
 	];
 	const LEVELS = Object.keys(TINTS) as ThinkingLevel[];
+	const MOUTH_MOODS = ["idle", "happy", "sad", "surprised", "angry", "laughing"] as const satisfies readonly EyeState[];
 	const CONTEXT = [0, 20, 50, 80, 100];
 
 	// Add-ons: one pick for every tile below (?lashes=feminine&brows=natural&hair=bun also sets it).
@@ -100,6 +109,8 @@
 	let hair = $state<HairId>(hairOf(params.get("hair")));
 	let mustache = $state<MustacheId>(mustacheOf(params.get("mustache")));
 	let beard = $state<BeardId>(beardOf(params.get("beard")));
+	let mouth = $state<MouthId>(mouthOf(params.get("mouth")));
+	let nose = $state<NoseId>(params.has("nose") ? noseOf(params.get("nose")) : "button");
 	const hexParam = `#${params.get("hairhex") ?? ""}`;
 	let hairColour = $state(isHexColour(hexParam) ? hexParam.toUpperCase() : DEFAULT_HAIR_COLOUR);
 	// Eyes drawn without their own props read the page's own choice.
@@ -109,6 +120,8 @@
 		faceState.hair = hair;
 		faceState.mustache = mustache;
 		faceState.beard = beard;
+		faceState.mouth = mouth;
+		faceState.nose = nose;
 		faceState.hairColour = hairColour;
 	});
 </script>
@@ -116,7 +129,7 @@
 {#snippet face(state: EyeState, tint: string, lid: number, label: string, theme?: ThemeId)}
 	<figure>
 		<div class="pill">
-			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} {lashes} {brows} />
+			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} {lashes} {brows} {mouth} {nose} {mustache} />
 			<Hair kind={hair} pillW={140} colour={hairColour} />
 			<FaceParts {mustache} {beard} pillW={140} pillH={84} mustacheColour={hairColour} beardColour={hairColour} />
 		</div>
@@ -159,6 +172,18 @@
 				<button type="button" role="radio" aria-checked={beard === id} class:on={beard === id} onclick={() => (beard = id)}>{BEARD_LABELS[id]}</button>
 			{/each}
 		</div>
+		<div class="picks" role="radiogroup" aria-label="Mouth">
+			<span>Mouth</span>
+			{#each MOUTH_IDS as id (id)}
+				<button type="button" role="radio" aria-checked={mouth === id} class:on={mouth === id} onclick={() => (mouth = id)}>{MOUTH_LABELS[id]}</button>
+			{/each}
+		</div>
+		<div class="picks" role="radiogroup" aria-label="Nose">
+			<span>Nose</span>
+			{#each NOSE_IDS as id (id)}
+				<button type="button" role="radio" aria-checked={nose === id} class:on={nose === id} onclick={() => (nose = id)}>{NOSE_LABELS[id]}</button>
+			{/each}
+		</div>
 		<div class="picks" role="radiogroup" aria-label="Hair colour">
 			<span>Colour</span>
 			{#each HAIR_COLOURS as c (c.hex)}
@@ -185,6 +210,49 @@
 				{/each}
 			</div>
 		{/each}
+	</section>
+
+	<section class="styles" data-shot="mouths">
+		<h2>Mouth and nose styles, on Midnight and Snow (a few moods each; the nose picked above)</h2>
+		{#each MOUTH_IDS.filter((id) => id !== "none") as m (m)}
+			<div class="grid" data-shot="mouth-{m}">
+				{#each ["midnight", "snow"] as const as t (t)}
+					{#each MOUTH_MOODS as st (st)}
+						<figure style={themeStyle(t, true)} class="tile">
+							<div class="pill">
+								<Eyes expression={st} tint={TINTS.medium} lid={0} eyeSize={30} spacing={40} theme={t} {lashes} {brows} mouth={m} {nose} mustache="none" />
+							</div>
+							<figcaption>{MOUTH_LABELS[m]} · {st} · {THEMES[t].label}</figcaption>
+						</figure>
+					{/each}
+				{/each}
+			</div>
+		{/each}
+		<div class="grid" data-shot="noses">
+			{#each NOSE_IDS.filter((id) => id !== "none") as n (n)}
+				{#each ["idle", "disgusted", "angry"] as const as st (st)}
+					<figure class="tile">
+						<div class="pill">
+							<Eyes expression={st} tint={TINTS.medium} lid={0} eyeSize={30} spacing={40} {lashes} {brows} {mouth} nose={n} mustache="none" />
+						</div>
+						<figcaption>{NOSE_LABELS[n]} nose · {st}</figcaption>
+					</figure>
+				{/each}
+			{/each}
+		</div>
+		<div class="grid sizes" data-shot="sizes">
+			{#each [{ label: "Small", eye: 20, spacing: 27, w: 92, h: 56 }, { label: "Medium", eye: 25, spacing: 33, w: 116, h: 70 }, { label: "Large", eye: 30, spacing: 40, w: 140, h: 84 }] as z (z.label)}
+				{#each ["happy", "surprised"] as const as st (st)}
+					<figure class="tile">
+						<div class="pill" style:width="{z.w}px" style:height="{z.h}px">
+							<Eyes expression={st} tint={TINTS.medium} lid={0} eyeSize={z.eye} spacing={z.spacing} {lashes} {brows} {mouth} {nose} {mustache} />
+							<FaceParts {mustache} {beard} pillW={z.w} pillH={z.h} mustacheColour={hairColour} beardColour={hairColour} />
+						</div>
+						<figcaption>{z.label} · {st}</figcaption>
+					</figure>
+				{/each}
+			{/each}
+		</div>
 	</section>
 
 	<section>

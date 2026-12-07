@@ -1,7 +1,8 @@
 <script lang="ts">
 	// Settings > Appearance > Look (SPEC §4): the theme, then hair, eyebrows, eyelashes, eye colour,
-	// mustache and beard, under a preview of the pill on the chosen theme that shows each pick at
-	// once. Every part has its own colour. The preview is a still pill (nothing animates here).
+	// nose, mouth, mustache and beard, under a preview of the pill on the chosen theme that shows
+	// each pick at once. Every part has its own colour (the nose and mouth take the eye colour). The
+	// preview is a still pill (nothing loops here); buttons under it show it with a few moods.
 	import {
 		type Appearance,
 		BEARD_IDS,
@@ -19,8 +20,12 @@
 		isHexColour,
 		LASH_IDS,
 		LASH_LABELS,
+		MOUTH_IDS,
+		MOUTH_LABELS,
 		MUSTACHE_IDS,
 		MUSTACHE_LABELS,
+		NOSE_IDS,
+		NOSE_LABELS,
 		partColours,
 		restingTint,
 		THEME_IDS,
@@ -35,6 +40,7 @@
 	import Eyes from "./Eyes.svelte";
 	import FaceParts from "./FaceParts.svelte";
 	import Hair from "./Hair.svelte";
+	import type { EyeState } from "./look.ts";
 
 	let {
 		eyes,
@@ -58,6 +64,18 @@
 	const swatch = (id: Exclude<EyeColourId, "level" | "custom">) => FIXED_COLOURS[id];
 	/** The automatic lash and brow colour on this theme, for the Auto chip. */
 	const autoInk = $derived(partColours({ ...appearance, lashColour: null, browColour: null }, theme).lashes);
+	/** The look shown in the preview, to see how the mouth, nose and brows move with a mood. */
+	const TRY: { state: EyeState; label: string }[] = [
+		{ state: "idle", label: "Resting" },
+		{ state: "happy", label: "Happy" },
+		{ state: "laughing", label: "Laughing" },
+		{ state: "surprised", label: "Surprised" },
+		{ state: "sad", label: "Sad" },
+		{ state: "angry", label: "Angry" },
+		{ state: "disgusted", label: "Disgusted" },
+		{ state: "thinking", label: "Thinking" },
+	];
+	let mood = $state<EyeState>("idle");
 </script>
 
 {#snippet styles<T extends string>(title: string, ids: readonly T[], labels: Record<T, string>, value: T, pick: (id: T) => void)}
@@ -101,12 +119,17 @@
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
 	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{hairAbove(d.pillW)}px" style:padding-bottom="{Math.max(beardBelow(d.pillW), hairReach(appearance.hair, d.pillW).down - d.pillH)}px">
 		<div class="pill" role="img" aria-label="Preview of Winku with the chosen hair, eyes and face" style:width="{d.pillW}px" style:height="{d.pillH}px">
-			<Eyes expression="idle" {tint} eyeSize={d.eye} spacing={d.spacing} {theme} lashes={appearance.lashes} brows={appearance.brows} lashColour={appearance.lashColour} browColour={appearance.browColour} />
+			<Eyes expression={mood} {tint} eyeSize={d.eye} spacing={d.spacing} {theme} lashes={appearance.lashes} brows={appearance.brows} lashColour={appearance.lashColour} browColour={appearance.browColour} mouth={appearance.mouth} nose={appearance.nose} mustache={appearance.mustache} />
 			<Hair kind={appearance.hair} pillW={d.pillW} colour={inks.hair} />
 			<FaceParts mustache={appearance.mustache} beard={appearance.beard} pillW={d.pillW} pillH={d.pillH} mustacheColour={inks.mustache} beardColour={inks.beard} />
 		</div>
 		<div class="sample" aria-hidden="true">
 			<span class="bubble">Hello, this is how replies look.</span>
+		</div>
+		<div class="try" role="radiogroup" aria-label="Show the preview with a mood">
+			{#each TRY as t (t.state)}
+				<button type="button" role="radio" aria-checked={mood === t.state} class="chipbtn text small" class:on={mood === t.state} onclick={() => (mood = t.state)}>{t.label}</button>
+			{/each}
 		</div>
 	</div>
 
@@ -156,6 +179,9 @@
 			</div>
 			<p class="note">Listening, thinking, error and the other state colours stay as they are; this sets the resting colour.</p>
 		</div>
+		{@render styles("Nose", NOSE_IDS, NOSE_LABELS, appearance.nose, (nose) => onchange({ nose }))}
+		{@render styles("Mouth", MOUTH_IDS, MOUTH_LABELS, appearance.mouth, (mouth) => onchange({ mouth }))}
+		<p class="note">The nose and mouth are drawn in the eye colour and change with every mood. Try one with the buttons under the preview.</p>
 		{@render styles("Mustache", MUSTACHE_IDS, MUSTACHE_LABELS, appearance.mustache, (mustache) => onchange({ mustache }))}
 		{#if appearance.mustache !== "none"}
 			{@render colours("Mustache", appearance.mustacheColour, inks.mustache, (hex) => onchange({ mustacheColour: hex }), { label: "Same as hair", colour: appearance.hairColour })}
@@ -180,6 +206,17 @@
 		justify-content: center;
 		gap: 16px;
 		flex-wrap: wrap;
+	}
+	.try {
+		flex-basis: 100%;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 6px;
+	}
+	.chipbtn.small {
+		padding: 3px 9px;
+		font-size: 12px;
 	}
 	.bubble {
 		display: inline-block;
