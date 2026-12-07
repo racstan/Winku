@@ -1,6 +1,9 @@
 // web_fetch and web_search. Only http(s), never into the local network.
 import { lookup as dnsLookup } from "node:dns/promises";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
+import { Readable } from "node:stream";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -12,14 +15,62 @@ export const BRAVE_SEARCH_URL = "https://api.search.brave.com/res/v1/web/search"
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
+/** Like fetch, but the connection goes to `address` (already checked), with the URL's own Host header and TLS name. */
+export type PinnedFetch = (input: string, init: RequestInit, address: string) => Promise<Response>;
+
 export interface WebDeps {
 	fetch: FetchLike;
+	/** Used by web_fetch to connect to the address that was checked (defeats DNS rebinding). Falls back to `fetch`. */
+	pinnedFetch?: PinnedFetch;
 	/** All addresses for a host name. */
 	lookup: (host: string) => Promise<string[]>;
 }
 
+/** GET over node:http(s), connecting to `address` whatever the host name now resolves to. */
+export const pinnedFetch: PinnedFetch = (input, init, address) =>
+	new Promise<Response>((resolve, reject) => {
+		const url = new URL(input);
+		const secure = url.protocol === "https:";
+		const family = isIP(address) === 6 ? 6 : 4;
+		const headers: Record<string, string> = { "Accept-Encoding": "identity" };
+		new Headers(init.headers).forEach((value, key) => {
+			headers[key] = value;
+		});
+		const request = (secure ? httpsRequest : httpRequest)(
+			{
+				protocol: url.protocol,
+				hostname: url.hostname.replace(/^\[|\]$/g, ""),
+				port: url.port || undefined,
+				path: `${url.pathname}${url.search}`,
+				method: init.method ?? "GET",
+				headers,
+				signal: init.signal ?? undefined,
+				// Only ever hand back the address that was checked.
+				lookup: (_host, options, callback) => {
+					const cb = callback as (...args: unknown[]) => void;
+					if (typeof options === "object" && options?.all) cb(null, [{ address, family }]);
+					else cb(null, address, family);
+				},
+			},
+			(res) => {
+				const status = res.statusCode ?? 0;
+				const out = new Headers();
+				for (const [key, value] of Object.entries(res.headers)) {
+					if (Array.isArray(value)) for (const v of value) out.append(key, v);
+					else if (value !== undefined) out.set(key, value);
+				}
+				const empty = status < 200 || status === 204 || status === 205 || status === 304;
+				if (empty) res.resume();
+				resolve(new Response(empty ? null : (Readable.toWeb(res) as unknown as ReadableStream), { status: status < 200 ? 200 : status, statusText: res.statusMessage ?? "", headers: out }));
+			},
+		);
+		request.on("error", reject);
+		request.end();
+	});
+
 export const defaultWebDeps: WebDeps = {
 	fetch: (input, init) => fetch(input, init),
+	pinnedFetch,
 	lookup: async (host) => (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address),
 };
 
@@ -92,6 +143,11 @@ export function isPrivateAddress(ip: string): boolean {
 
 /** Throws unless the URL is http(s) and its host resolves only to public addresses. */
 export async function checkPublicUrl(raw: string, lookup: WebDeps["lookup"]): Promise<URL> {
+	return (await resolvePublicUrl(raw, lookup)).url;
+}
+
+/** Like checkPublicUrl, and also returns the (all public) addresses that were checked, so the caller can connect to one of them. */
+export async function resolvePublicUrl(raw: string, lookup: WebDeps["lookup"]): Promise<{ url: URL; addresses: string[] }> {
 	let url: URL;
 	try {
 		url = new URL(raw);
@@ -108,7 +164,7 @@ export async function checkPublicUrl(raw: string, lookup: WebDeps["lookup"]): Pr
 	});
 	if (addresses.length === 0) throw new Error(`Could not resolve ${host}`);
 	if (addresses.some(isPrivateAddress)) throw new Error(`Refusing to fetch ${host}: it points into the local network`);
-	return url;
+	return { url, addresses };
 }
 
 // ───────────────────────────── HTML → text ─────────────────────────────
@@ -234,22 +290,24 @@ export interface FetchedPage {
 export async function fetchReadable(raw: string, deps: WebDeps, signal?: AbortSignal): Promise<FetchedPage> {
 	const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
 	const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
-	let url = await checkPublicUrl(raw, deps.lookup);
+	let { url, addresses } = await resolvePublicUrl(raw, deps.lookup);
 	let response: Response | undefined;
 	try {
 		for (let hop = 0; ; hop++) {
 			combined.throwIfAborted();
-			response = await deps.fetch(url.href, {
+			const init: RequestInit = {
 				redirect: "manual",
 				signal: combined,
 				headers: { "User-Agent": "Winku/1.0 (desktop assistant)", Accept: "text/html,text/plain,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5" },
-			});
+			};
+			// Connect to the address that was checked, not to whatever the name resolves to now.
+			response = deps.pinnedFetch ? await deps.pinnedFetch(url.href, init, addresses[0] as string) : await deps.fetch(url.href, init);
 			if (response.status < 300 || response.status >= 400 || response.status === 304) break;
 			const location = response.headers.get("location");
 			if (!location) break;
 			if (hop >= MAX_REDIRECTS) throw new Error("Too many redirects");
 			await response.body?.cancel().catch(() => {});
-			url = await checkPublicUrl(new URL(location, url).href, deps.lookup);
+			({ url, addresses } = await resolvePublicUrl(new URL(location, url).href, deps.lookup));
 		}
 		if (!response.ok) throw new Error(`The server answered ${response.status} ${response.statusText}`.trim());
 		const contentType = (response.headers.get("content-type") ?? "").toLowerCase();

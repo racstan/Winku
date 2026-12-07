@@ -36,6 +36,7 @@ import {
 	formatResults,
 	htmlToText,
 	isPrivateAddress,
+	pinnedFetch,
 	webSearchTool,
 } from "../src/tools/web.ts";
 import { toolSummary } from "../src/thread.ts";
@@ -557,4 +558,41 @@ test("a visual kept by a compaction shrinks to its title in what the model sees;
 	expect(out[2]?.content[0]?.arguments).toEqual({ title: "Bars", html: "<p>big page</p>" });
 	// The session's own copy is untouched.
 	expect((messages[1] as { content: { arguments?: { html?: string } }[] }).content[1]?.arguments?.html).toBe("<p>big page</p>");
+});
+
+test("web_fetch connects to the address it checked, even if DNS changes its answer", async () => {
+	let lookups = 0;
+	const lookup = async () => (++lookups === 1 ? ["93.184.215.14"] : ["127.0.0.1"]);
+	const connected: string[] = [];
+	const pinned = async (_url: string, _init: RequestInit, address: string) => {
+		connected.push(address);
+		return new Response("hello", { headers: { "content-type": "text/plain" } });
+	};
+	const page = await fetchReadable("https://rebind.example/", { fetch: noFetch, lookup, pinnedFetch: pinned });
+	expect(page.text).toBe("hello");
+	expect(connected).toEqual(["93.184.215.14"]);
+	expect(lookups).toBe(1);
+});
+
+test("web_fetch pins every redirect hop to its own checked address", async () => {
+	const connected: string[] = [];
+	const lookup = async (host: string) => (host === "a.example" ? ["93.184.215.14"] : ["93.184.215.15"]);
+	const pinned = async (url: string, _init: RequestInit, address: string) => {
+		connected.push(`${new URL(url).hostname}@${address}`);
+		return url.includes("a.example") ? new Response(null, { status: 302, headers: { location: "https://b.example/x" } }) : new Response("ok", { headers: { "content-type": "text/plain" } });
+	};
+	await fetchReadable("https://a.example/", { fetch: noFetch, lookup, pinnedFetch: pinned });
+	expect(connected).toEqual(["a.example@93.184.215.14", "b.example@93.184.215.15"]);
+});
+
+test("pinnedFetch connects to the given address and keeps the original Host header", async () => {
+	let host = "";
+	const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (req) => ((host = req.headers.get("host") ?? ""), new Response("pinned", { headers: { "content-type": "text/plain" } })) });
+	try {
+		const res = await pinnedFetch(`http://never-resolves.invalid:${server.port}/p?q=1`, { headers: { "User-Agent": "t" } }, "127.0.0.1");
+		expect(await res.text()).toBe("pinned");
+		expect(host).toBe(`never-resolves.invalid:${server.port}`);
+	} finally {
+		server.stop(true);
+	}
 });
