@@ -10,6 +10,7 @@
 		BROW_IDS,
 		BROW_LABELS,
 		customColourOf,
+		DEFAULT_FACE,
 		EYE_COLOUR_IDS,
 		EYE_COLOUR_LABELS,
 		type EyeColourId,
@@ -59,12 +60,12 @@
 	const d = $derived(SIZES[eyes.size] ?? SIZES.small);
 
 	const theme = $derived(themeOf(eyes.theme));
-	const inks = $derived(partColours(appearance, theme));
+	const inks = $derived(partColours(appearance));
 	const tint = $derived(restingTint("medium", eyes.eyeColour, eyes.customColour));
 	const customValue = $derived(customColourOf(eyes.customColour));
 	const swatch = (id: Exclude<EyeColourId, "level" | "custom">) => FIXED_COLOURS[id];
 	/** The automatic lash and brow colour on this theme, for the Auto chip. */
-	const autoInk = $derived(partColours({ ...appearance, lashColour: null, browColour: null }, theme).lashes);
+	const autoInk = $derived(partColours({ ...appearance, lashColour: null, browColour: null }).lashes);
 	/** The look shown in the preview, to see how the mouth, nose and brows move with a mood. */
 	const TRY: { state: EyeState; label: string }[] = [
 		{ state: "idle", label: "Resting" },
@@ -154,8 +155,8 @@
 		<span class="title" id="skin-label">Skin</span>
 		<div class="swatches" role="radiogroup" aria-labelledby="skin-label">
 			<button type="button" role="radio" aria-checked={appearance.skin === null} class="chipbtn" class:on={appearance.skin === null} onclick={() => onchange({ skin: null })}>
-				<span class="chip" style:background="linear-gradient(to bottom, {THEMES[theme].hi}, {THEMES[theme].lo})"></span>
-				Theme
+				<span class="chip" style:background="linear-gradient(to bottom, {DEFAULT_FACE.hi}, {DEFAULT_FACE.lo})"></span>
+				Classic
 			</button>
 			{#each SKIN_TONES as c (c.hex)}
 				<button type="button" role="radio" aria-checked={appearance.skin === c.hex} aria-label={c.label} title={c.label} class="dot-btn" class:on={appearance.skin === c.hex} onclick={() => onchange({ skin: c.hex })}>
@@ -167,7 +168,7 @@
 				Custom
 			</label>
 		</div>
-		<p class="note">A face in this tone fills the pill behind the eyes. Theme keeps the theme's own face.</p>
+		<p class="note">A face in this tone fills the pill behind the eyes. Classic is Winku's dark face. The theme never changes the face, only the bar and bubbles.</p>
 	</div>
 
 	<!-- Every part on one page, in the order they sit on the face, top to bottom. -->

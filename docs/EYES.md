@@ -26,7 +26,7 @@ Only what Winku is doing has a colour of its own: teal while listening, amber wh
 
 ## Skin
 
-Settings > Appearance > Skin gives Winku a face in a natural human skin tone: porcelain, ivory, sand, honey, caramel, bronze, umber or ebony, or any colour from the picker. Theme (the default) keeps today's dark face. The skin fills the pill behind the eyes with a thin rim of the theme round it; in the open bar it sits at the eyes' corner while the bar keeps the theme. On a light tone the eyes, mouth and nose are drawn darker so they stand out, on a deep tone lighter when needed, and automatic eyebrows and lashes turn dark on a light tone. The code is `Skin.svelte` and `onSkin` in `app/ui/src/lib/appearance.ts`.
+Settings > Appearance > Skin gives Winku a face in a natural human skin tone: porcelain, ivory, sand, honey, caramel, bronze, umber or ebony, or any colour from the picker. Classic (the default) keeps today's dark face. The theme never changes the face: on every theme the face, eyes, brows, lashes, mouth, nose and hair look the same, and the theme only styles the thin rim round the face, the bar and the bubbles. The skin fills the pill behind the eyes, under the dot field, with that thin rim round it; in the open bar it sits at the eyes' corner while the bar keeps the theme. On a light tone the eyes, mouth and nose are drawn darker so they stand out, on a deep tone lighter when needed, and automatic eyebrows and lashes turn dark on a light tone. The code is `Skin.svelte` and `onSkin` in `app/ui/src/lib/appearance.ts`.
 
 ## The mouth and nose
 

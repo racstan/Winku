@@ -71,7 +71,7 @@
 	const hairIn = $derived(showHair && barOpen ? (app.layout.alignRight ? hairRoom.left : hairRoom.right) : 0);
 	// The mustache and beard sit on the pill's end while the head is pill-high.
 	const showFace = $derived((faceState.mustache !== "none" || faceState.beard !== "none") && headH <= d.pillH);
-	const colours = $derived(partColours(faceState, faceState.theme));
+	const colours = $derived(partColours(faceState));
 	// Scrolled back through the conversation over the reply bubble: the bar and bubble widen to
 	// read it, and narrow again back at the end.
 	let browsing = $state(false);

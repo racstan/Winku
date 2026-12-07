@@ -403,14 +403,15 @@ describe("Appearance settings: styles, colours and the beard", () => {
 		expect(a.lashColour).toBeNull();
 		expect(a.browColour).toBe("#00FF00");
 	});
-	test("mustache and beard follow the hair colour; lashes and brows are automatic for the theme", () => {
+	test("mustache and beard follow the hair colour; lashes and brows are automatic for the face", () => {
 		const a = { ...defaultAppearance(), hairColour: "#D8B46A" };
-		const dark = partColours(a, "midnight");
+		const dark = partColours(a);
 		expect(dark.mustache).toBe("#D8B46A");
 		expect(dark.beard).toBe("#D8B46A");
+		// The default face is dark on every theme, so the automatic colour is the soft light one.
 		expect(dark.lashes).toBe("#F3EEFC");
-		expect(partColours(a, "snow").brows).toBe("#2B2433");
-		expect(partColours({ ...a, beardColour: "#111111", browColour: "#222222" }, "snow")).toMatchObject({ beard: "#111111", brows: "#222222" });
+		expect(dark.brows).toBe("#F3EEFC");
+		expect(partColours({ ...a, beardColour: "#111111", browColour: "#222222" })).toMatchObject({ beard: "#111111", brows: "#222222" });
 	});
 	test("one hair colour makes a lighter top and a darker bottom", () => {
 		for (const c of ["#1E1A1F", "#5B3B2C", "#D8B46A", "#ECEBEA"]) {
