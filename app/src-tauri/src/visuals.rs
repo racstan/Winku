@@ -62,6 +62,18 @@ pub fn browser_page(page: &str) -> String {
     )
 }
 
+/// This run's folder for "Open in browser" copies: per run, so a copy never outlives the run
+/// that made it and the path isn't one fixed, guessable name.
+pub fn browser_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("winku-visuals-{}", std::process::id()))
+}
+
+/// Deletes this run's browser copies (at quit). A browser that still has one open keeps its
+/// page; the file just goes.
+pub fn remove_browser_dir() {
+    let _ = std::fs::remove_dir_all(browser_dir());
+}
+
 /// Writes the browser copy of a saved visual to `out_dir\<id>.html` and returns its path; `None`
 /// unless `id` is a saved visual.
 pub fn browser_copy(data_dir: &Path, id: &str, out_dir: &Path) -> Option<std::path::PathBuf> {
@@ -235,8 +247,22 @@ mod tests {
     }
 
     #[test]
+    fn browser_copies_live_in_a_per_run_folder_that_can_be_removed() {
+        let data = std::env::temp_dir().join(format!("winku-bc-data-{}", std::process::id()));
+        std::fs::create_dir_all(data.join("visuals")).unwrap();
+        std::fs::write(data.join("visuals").join("00000000000000bb.html"), "<p>x</p>").unwrap();
+        let out = browser_dir().join("sub");
+        assert!(browser_dir().to_string_lossy().ends_with(&format!("winku-visuals-{}", std::process::id())));
+        let copy = browser_copy(&data, "00000000000000bb", &out).unwrap();
+        assert!(copy.exists());
+        remove_browser_dir();
+        assert!(!copy.exists());
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
+    #[test]
     fn serves_the_saved_page_with_its_own_policy() {
-        let dir = std::env::temp_dir().join(format!("winku-visuals-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("winku-serve-test-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("visuals")).unwrap();
         std::fs::write(
             dir.join("visuals").join("00000000000000aa.html"),

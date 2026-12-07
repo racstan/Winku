@@ -159,6 +159,7 @@ pub fn run() {
         .expect("failed to build Winku")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                visuals::remove_browser_dir();
                 scheduler::shutdown(app);
                 if let Some(engine) = app.try_state::<engine::Engine>() {
                     engine.shutdown();
