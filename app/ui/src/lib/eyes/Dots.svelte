@@ -4,7 +4,7 @@
 	import { untrack } from "svelte";
 	import { FrameClock } from "./clock.ts";
 	import { STEAM_AT } from "./pressure.ts";
-	import { alphaFor, baseField, BURST_MS, burstColour, burstField, DOT, type DotBurst, dotBurstFor, type DotLoop, dotLoopFor, type Field, LOOP_FADE_MS, loopField, PITCH, quiet, quietFor } from "./dots.ts";
+	import { alphaFor, baseField, BURST_MS, burstColour, burstField, DOT, type DotBurst, dotBurstFor, type DotLoop, dotLoopFor, type Field, LOOP_FADE_MS, loopField, onFace, PITCH, quiet, quietFor } from "./dots.ts";
 	import type { EyeState } from "./look.ts";
 
 	interface Props {
@@ -159,9 +159,9 @@
 				const ax = alignRight ? ex - x : x - ex;
 				for (let j = 0; j < rows; j++) {
 					const y = oy + j * PITCH;
-					const b = layer.at(ax, y - ey) * quietFor(layer.loop ?? null, ax, y - ey, pillW / 2);
+					const b = layer.at(ax, y - ey) * quietFor(layer.loop ?? null, ax, y - ey, pillW / 2, pillH / 2);
 					if (b < 0.04) {
-						if (layer.base) unlit[Math.min(STEPS - 1, Math.floor(baseField(ax, field) * quiet(ax, pillW / 2) * STEPS))]?.push(x, y);
+						if (layer.base && !onFace(ax, y - ey, pillW / 2, pillH / 2)) unlit[Math.min(STEPS - 1, Math.floor(baseField(ax, field) * quiet(ax, pillW / 2) * STEPS))]?.push(x, y);
 						continue;
 					}
 					buckets[Math.min(STEPS - 1, Math.floor(b * STEPS))]?.push(x, y);

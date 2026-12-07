@@ -34,10 +34,22 @@ export function quiet(ax: number, eyes: number): number {
 export const EDGE = 13;
 
 /**
+ * Whether a dot at (`ax`, `ay`) from the eyes' centre lies on the face: inside the pill, a stadium
+ * `eyes` wide on each side and `face` high above and below the centre line.
+ */
+export function onFace(ax: number, ay: number, eyes: number, face: number): boolean {
+	const dx = Math.max(0, Math.abs(ax) - (eyes - face));
+	return dx * dx + ay * ay < face * face;
+}
+
+/**
  * How brightly a loop's dot may show. Like `quiet`, except that Drawing's plot shines in full along
  * the bar's top and bottom edges, clear of the message: the one exception (SPEC §4, Dot field).
+ * Given the face's half height (`face`), the working loops keep off the face, so no rows of dots
+ * cross the eyes, mouth and nose; the steam of a hard shake still rises over it.
  */
-export function quietFor(loop: DotLoop | null, ax: number, ay: number, eyes: number): number {
+export function quietFor(loop: DotLoop | null, ax: number, ay: number, eyes: number, face?: number): number {
+	if (face !== undefined && loop && loop !== "steam" && onFace(ax, ay, eyes, face)) return 0;
 	if (loop === "drawing" && Math.abs(ay) > EDGE) return 1;
 	return quiet(ax, eyes);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { alphaFor, BURST_MS, burstField, type DotBurst, dotBurstFor, dotLoopFor, EDGE, type Field, loopField, noise, PITCH, quiet, quietFor, UNDER_TEXT } from "../src/lib/eyes/dots.ts";
+import { alphaFor, BURST_MS, burstField, type DotBurst, dotBurstFor, dotLoopFor, EDGE, type Field, loopField, noise, onFace, PITCH, quiet, quietFor, UNDER_TEXT } from "../src/lib/eyes/dots.ts";
 
 const bar: Field = { length: 434, half: 28, level: 0.6, strength: 1 };
 const pill: Field = { length: 46, half: 28, level: 0.6, strength: 0.5 };
@@ -68,6 +68,19 @@ describe("dot field", () => {
 		expect(quietFor("drawing", 200, 0, 46)).toBe(quiet(200, 46));
 		expect(quietFor("thinking", 200, EDGE + 2, 46)).toBe(quiet(200, 46));
 		expect(dotLoopFor("drawing")).toBe("drawing");
+	});
+
+	test("the working loops keep off the face; the shake's steam may rise over it", () => {
+		// A pill 46 px either side of the eyes' centre and 28 px high (half 14).
+		for (const loop of ["listening", "thinking", "speaking", "drawing"] as const) {
+			expect(quietFor(loop, 0, 6, 46, 14)).toBe(0);
+			expect(quietFor(loop, 30, -8, 46, 14)).toBe(0);
+			expect(quietFor(loop, 60, 0, 46, 14)).toBeGreaterThan(0);
+		}
+		expect(quietFor("steam", 0, -6, 46, 14)).toBe(quiet(0, 46));
+		// The rounded ends: a corner of the box is off the face.
+		expect(onFace(44, 13, 46, 14)).toBe(false);
+		expect(onFace(44, 0, 46, 14)).toBe(true);
 	});
 
 	test("listening grows with the voice", () => {

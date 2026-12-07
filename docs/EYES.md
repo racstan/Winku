@@ -8,7 +8,7 @@ The eyes show what Winku is doing. They turn teal while you talk, amber while th
 
 - **Context.** The lids droop a little as the conversation fills the model's context, so you can tell when it's time to clear it.
 - **Thinking level.** At rest, the colour shows how hard the model thinks: pale mint when off, through cyan, to indigo at the most. `Ctrl+Alt+T` changes it, and the eyes hop when it goes up.
-- **The dot field.** Behind the eyes, a grid of dots lights up with what Winku is doing: rings while you talk, specks drifting off while it thinks, a voice meter while it speaks.
+- **The dot field.** Behind the eyes, a grid of dots lights up with what Winku is doing: rings while you talk, specks drifting off while it thinks, a voice meter while it speaks. These run along the bar beside the face, never across the eyes, mouth and nose.
 - **Following.** While awake and at rest or listening, the eyes look toward your pointer, wherever it is on screen.
 - **Tickles.** Rub the pointer quickly back and forth over the eyes and they giggle into happy arcs; the third tickle in a row is hearts. Asleep, a tickle wakes them with a start.
 - **Dropping files.** Hold a file over Winku and the eyes go wide; drop it and they look pleased.
