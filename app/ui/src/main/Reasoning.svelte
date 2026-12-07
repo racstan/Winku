@@ -58,17 +58,16 @@
 		/* The oldest line fades away at the top as new text comes in. */
 		mask-image: linear-gradient(to bottom, transparent, #000 1.1em);
 	}
-	.folded {
-		animation: var(--way, way-rise) 260ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
-	}
+	/* Keyframe names written out: Svelte scopes them, so a name passed through a variable would not match. */
 	.folded.rise {
-		--way: way-rise;
+		animation: way-rise 260ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
 	}
 	.folded.slide {
-		--way: way-slide;
+		animation: way-slide 260ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
 	}
 	.folded.bloom {
-		--way: way-bloom;
+		animation: way-bloom 260ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+		transform-origin: 0 0;
 	}
 	.full.rise {
 		animation: way-rise 240ms ease-out both;
