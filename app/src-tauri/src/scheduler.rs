@@ -446,6 +446,55 @@ fn watch_command(job: &tasks::Job) -> Command {
     }
 }
 
+/// Windows: one job object for every watch command, set to kill its processes when the last
+/// handle closes, which happens when Winku exits however it exits (a crash or End task too).
+#[cfg(windows)]
+mod job {
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::OnceLock;
+
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+
+    /// The job handle (as an integer, so the static is Sync); 0 when it couldn't be made.
+    static JOB: OnceLock<isize> = OnceLock::new();
+
+    fn handle() -> HANDLE {
+        *JOB.get_or_init(|| unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return 0;
+            }
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let ok = SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                std::ptr::addr_of!(info).cast(),
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            if ok == 0 {
+                return 0;
+            }
+            job as isize
+        }) as HANDLE
+    }
+
+    /// Ties `child` to the job. Best effort: a failure leaves the watch as it was before.
+    pub fn adopt(child: &std::process::Child) {
+        let job = handle();
+        if !job.is_null() {
+            unsafe {
+                AssignProcessToJobObject(job, child.as_raw_handle() as HANDLE);
+            }
+        }
+    }
+}
+
 fn start_watch(app: &AppHandle, id: &str) {
     let scheduler = app.state::<Scheduler>();
     let Some(job) = lock(&scheduler.tasks).job(id).cloned() else {
@@ -483,6 +532,8 @@ fn start_watch(app: &AppHandle, id: &str) {
             return;
         }
     };
+    #[cfg(windows)]
+    job::adopt(&child);
     let generation = scheduler.generation.fetch_add(1, Ordering::Relaxed) + 1;
     lock(&scheduler.procs).insert(
         id.to_string(),
