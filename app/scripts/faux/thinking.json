@@ -1,0 +1,9 @@
+{
+  "tokensPerSecond": 30,
+  "replies": [
+    {
+      "thinking": "The question is how to take a screenshot of part of the screen. The quickest way on Windows is the Snipping Tool shortcut, Windows plus Shift plus S.\n\nI should keep the answer short: one shortcut, where the capture goes, and how to save it. No list, no headings.\n\nBy default the capture lands on the clipboard and a small notification offers to open it, so I will say that, then stop.",
+      "text": "Press **Win+Shift+S**, drag over the part you want, and the capture lands on your clipboard. Paste it into Paint or a chat window, or click the little notification to save it as a file. <mood:happy>"
+    }
+  ]
+}

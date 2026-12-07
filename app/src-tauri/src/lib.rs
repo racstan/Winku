@@ -19,6 +19,8 @@ mod settings;
 mod tasks;
 mod update;
 mod visuals;
+mod devmode;
+mod eventlog;
 mod voice;
 mod window;
 
@@ -41,14 +43,16 @@ pub fn run() {
         )
         .register_uri_scheme_protocol(visuals::SCHEME, |ctx, request| {
             match ctx.app_handle().path().data_dir() {
-                Ok(dir) => visuals::serve(&dir.join("winku"), &request),
+                Ok(dir) => visuals::serve(&devmode::data_dir(&dir), &request),
                 Err(_) => visuals::serve(std::path::Path::new(""), &request),
             }
         })
         .setup(|app| {
-            let data_dir = app.path().data_dir()?.join("winku");
+            let data_dir = devmode::data_dir(&app.path().data_dir()?);
+            eventlog::init(&data_dir);
             // Jobs load before the engine is ready; their notices wait for its `ready`.
             let store = settings::Store::open(data_dir.clone());
+            devmode::seed_settings(&store);
             // Restored watches don't start while "Ask before running" is on.
             let hold_watches = store.get().ask_before_running;
             app.manage(scheduler::Scheduler::open(data_dir, hold_watches));

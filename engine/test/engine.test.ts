@@ -143,6 +143,23 @@ test("reasoning goes out as thinking_delta before the text and stays out of the 
 	await engine.shutdown();
 }, T);
 
+// app/scripts/faux/*.json drive the real app with WINKU_FAUX_SCRIPT (docs/TESTING.md): they must play.
+test("the faux scripts of the dev mode play through the engine", async () => {
+	for (const name of ["thinking", "tools", "reply"]) {
+		const script = JSON.parse(readFileSync(join(import.meta.dir, "../../app/scripts/faux", `${name}.json`), "utf8"));
+		const engine = start();
+		await engine.configure({ faux: { ...script, tokensPerSecond: 50_000, reasoning: true } });
+		const { records, end } = await engine.prompt("hello");
+		expect(records.some((r) => r.type === "thinking_delta")).toBe(true);
+		expect(end.text.length).toBeGreaterThan(10);
+		expect(records.some((r) => r.type === "error")).toBe(false);
+		if (name === "tools") {
+			expect(records.filter((r) => r.type === "tool_end").map((r) => (r.type === "tool_end" ? r.ok : null))).toEqual([true, false]);
+		}
+		await engine.shutdown();
+	}
+}, T * 2);
+
 test("the now line carries the clipboard note (kind and size only) and reads it back", async () => {
 	const engine = start();
 	await engine.configure({ faux: { replies: [{ echoUser: true }] } });

@@ -1,0 +1,9 @@
+{
+  "tokensPerSecond": 60,
+  "replies": [
+    {
+      "thinking": "A short think first, then a longer answer with a heading, a list and a code block, so the streamed markdown has something to show.",
+      "text": "## Converting PNGs to WebP\n\nIf you already have `cwebp`, this is the quickest route:\n\n1. Open PowerShell in the folder.\n2. Run the loop below.\n3. Check one file before deleting the originals.\n\n```powershell\nGet-ChildItem *.png | ForEach-Object { cwebp -q 82 $_ -o ($_.BaseName + '.webp') }\n```\n\nQuality 82 keeps text sharp at about a third of the size. Keep the originals for a week in case something looks off. <mood:happy>"
+    }
+  ]
+}

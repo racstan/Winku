@@ -1,0 +1,18 @@
+{
+  "tokensPerSecond": 40,
+  "replies": [
+    {
+      "thinking": "They want to know what is in this folder. I will list it first rather than guess at file names.",
+      "text": "Let me look.",
+      "toolCalls": [{ "name": "ls", "arguments": { "path": "." } }]
+    },
+    {
+      "thinking": "That worked. They also mentioned a notes file, so I will try to read it, though it may not exist.",
+      "toolCalls": [{ "name": "read", "arguments": { "path": "winku-demo-notes-that-do-not-exist.txt" } }]
+    },
+    {
+      "thinking": "The read failed because the file is missing. I should say so plainly and not invent what was in it.",
+      "text": "I could list the folder, but there is no notes file here, so there was nothing to read. Tell me where it is and I will look again. <mood:neutral>"
+    }
+  ]
+}
