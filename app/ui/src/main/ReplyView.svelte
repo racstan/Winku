@@ -59,7 +59,7 @@
 	{/each}
 
 	{#if showWorking}
-		<Working label="Thinking" since={reply.startedAt} />
+		<Working label="Thinking" since={reply.startedAt} slow={{ onstop: () => app.stop(), highest: app.thinking === "max" }} />
 	{/if}
 	{#if reply.reasoning}
 		<Reasoning text={reply.reasoning} live={reply.reasoningLive === true && !reply.done} />
