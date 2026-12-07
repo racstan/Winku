@@ -141,13 +141,19 @@ fn start_capture(app: &AppHandle, want: Want) {
 }
 
 /// UI Automation first (skipped in Chromium windows, see `platform::uia_is_safe`), then a
-/// simulated copy. Whitespace-only counts as nothing.
+/// simulated copy, but only where `platform::summon_copy_is_safe` allows one (never a plain
+/// `Ctrl+C` into a terminal, which would stop the running program). Whitespace-only counts as
+/// nothing.
 fn capture_selection(window: WindowHandle) -> Option<String> {
     platform::uia_is_safe(window)
         .then(platform::selection_via_uia)
         .flatten()
         .filter(|s| !s.trim().is_empty())
-        .or_else(platform::selection_via_copy)
+        .or_else(|| {
+            platform::summon_copy_is_safe(window)
+                .then(platform::selection_via_copy)
+                .flatten()
+        })
         .filter(|s| !s.trim().is_empty())
 }
 
