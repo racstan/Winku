@@ -10,6 +10,15 @@ const unescape = (s: string) =>
  * `\n\n<now app="…" window="…" clipboard="text, 120 words" spoken="yes" speak="enough">selection</now>`, or "" when there is
  * nothing to say. `speak` asks for a <say> block of that length (prompt.ts).
  */
+/** The selection between fences of quotes, longer than any run of quotes inside it so it can't end the fence early. */
+export function fenceSelection(selection: string): string {
+	const longest = Math.max(0, ...(selection.match(/"+/g) ?? []).map((run) => run.length));
+	const fence = '"'.repeat(Math.max(3, longest + 1));
+	return `${fence}
+${selection}
+${fence}`;
+}
+
 export function formatNow(now: NowLine | undefined, spoken = false, speak?: SpeechLength): string {
 	if (!now && !spoken && !speak) return "";
 	const attrs = [

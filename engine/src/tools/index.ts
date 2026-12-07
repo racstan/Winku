@@ -54,7 +54,7 @@ export interface AgentToolDeps {
 	desktop?: { run: DesktopRunner; ownPids: number[] };
 }
 
-const PERMISSION_TIMEOUT_MS = 30 * 60_000;
+export const PERMISSION_TIMEOUT_MS = 30 * 60_000;
 
 /** Every agent tool; web_search is included but only active while the search provider is ready (activeToolNames). */
 export function agentTools(deps: AgentToolDeps): AnyTool[] {

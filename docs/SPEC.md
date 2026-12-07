@@ -233,7 +233,7 @@ All of this is plain markdown under `%APPDATA%\winku\`, so you can edit it in an
 ## 10. Models
 
 - **Provider:** one per install. Pick from pi's built-in list, a provider extension's providers, or "Custom OpenAI-compatible" (base URL, with presets for Ollama and LM Studio).
-- **Provider extensions:** Settings > Model installs a pi package that adds providers (an npm name, a GitHub URL or a folder) into `extensions\`, without npm or git, and without running its install scripts. Only the providers it registers are used; its tools, commands and hooks are not. A provider that signs in through its own tool (pi-claude-code uses Claude Code's login) needs no key. See [ADR 0004](adr/0004-provider-extensions-are-user-installed.md).
+- **Provider extensions:** Settings > Model installs a pi package that adds providers (an npm name, a GitHub URL or a folder) into `extensions\`, without npm or git, and without running its install scripts. Only the providers it registers are used; its tools, commands and hooks are not (but its code runs when Winku starts, with your permissions). A provider that signs in through its own tool (pi-claude-code uses Claude Code's login) needs no key. See [ADR 0004](adr/0004-provider-extensions-are-user-installed.md).
 - **Key:** stored in Windows Credential Manager and passed to winku-engine when it starts. It is never written to disk by us or by pi.
 - **Main and Quick actions models:** searchable dropdowns built from pi's bundled catalog or the endpoint's `/v1/models` list, and you can always type a model ID. Quick actions follows Main until you change it.
 - **Catalog:** pi's bundled catalog is never refreshed from pi.dev. New models arrive when we upgrade pi.

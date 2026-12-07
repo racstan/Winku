@@ -29,8 +29,8 @@ import { IDLE_DELAY_MS, Tidy, type TidyModel, type TidyReason } from "./tidy.ts"
 import { cliRunner, findAgentDesktop } from "./tools/desktop/cli.ts";
 import { installImageDrop } from "./tools/images.ts";
 import { defaultWebDeps, runSearch, type SearchResult, type SearchSetup } from "./tools/web.ts";
-import { activeToolNames, type AnyTool, agentTools } from "./tools/index.ts";
-import { type PermissionPolicy, policyFrom } from "./tools/permission.ts";
+import { activeToolNames, type AnyTool, agentTools, PERMISSION_TIMEOUT_MS } from "./tools/index.ts";
+import { gated, type PermissionPolicy, policyFrom } from "./tools/permission.ts";
 import { hasRipgrep, localShells } from "./tools/shell.ts";
 import { VoiceProfiles, voiceTools } from "./voice.ts";
 
@@ -494,6 +494,15 @@ export class Engine {
 				if (!notes.length) return "Nothing in memory matches that.";
 				return notes.map((n) => `## ${n.topic}: ${n.title} (${new Date(n.date).toISOString().slice(0, 10)})\n${n.body}`).join("\n\n");
 			},
+		).map((tool) =>
+			// memory_save asks like running a command does when "Ask before running" is on.
+			gated(tool, {
+				policy: () => this.policy,
+				home: homedir(),
+				replyId: () => this.replies.activeId,
+				scheduled: () => !!this.replies.activeScheduled,
+				ask: (params, signal) => this.requests.request("permission", params as never, { signal, timeoutMs: PERMISSION_TIMEOUT_MS }),
+			}),
 		);
 		const voice = voiceTools(
 			() => this.requireVoice(),

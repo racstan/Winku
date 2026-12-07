@@ -30,9 +30,18 @@ export function sniffImage(bytes: Buffer): string | undefined {
 
 /** The local file an image src names, or undefined if it isn't a local absolute path. */
 function localPath(src: string): string | undefined {
-	if (/^file:\/\//i.test(src)) return fileURLToPath(src);
-	if (src.startsWith("//")) return undefined; // protocol-relative, i.e. remote
-	if (/^[a-z]:[\\/]/i.test(src) || src.startsWith("\\\\")) return src; // Windows drive or UNC path
+	// Network (UNC) and device paths are never read: it would send the user's credentials to a remote host.
+	if (/^[\\/]{2}/.test(src)) return undefined; // \\host\share, //host/share, \\?\, \\.\ (or protocol-relative)
+	if (/^file:\/\//i.test(src)) {
+		try {
+			const url = new URL(src);
+			if ((url.hostname && url.hostname !== "localhost") || /^[\\/]{2}/.test(url.pathname) || /^\/[\\/]/.test(url.pathname)) return undefined;
+			return fileURLToPath(url);
+		} catch {
+			return undefined;
+		}
+	}
+	if (/^[a-z]:[\\/]/i.test(src)) return src; // Windows drive path
 	if (src.startsWith("/") && isAbsolute(src)) return src;
 	return undefined;
 }

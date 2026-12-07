@@ -57,3 +57,9 @@ test("accepts the extra mood tags", () => {
 		expect(stripMood(`ok <mood:${mood}>`)).toEqual({ text: "ok", mood });
 	}
 });
+
+test("a held fragment that is not a tag is flushed at the end", () => {
+	expect(stream(["a <"]).text).toBe("a <");
+	expect(stream(["a <mo"]).text).toBe("a <mo");
+	expect(stream(["Bye <mood:ha"]).text).toBe("Bye");
+});

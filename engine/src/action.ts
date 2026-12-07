@@ -3,7 +3,7 @@
 import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { MoodStripper } from "./mood.ts";
-import { formatNow } from "./nowline.ts";
+import { fenceSelection, formatNow } from "./nowline.ts";
 import type { ActionSpec, Event, NowLine, ThinkingLevel, TranscriptItem } from "./protocol.ts";
 import { classifyError, errorOf } from "./runtime.ts";
 
@@ -30,6 +30,8 @@ export interface ActionSetup {
 	/** Persist a finished action. */
 	record: (line: { id: string; name: string; selection: string; text: string; output: "replace" | "show"; at: number }) => void;
 }
+
+export const CUT_OFF_ACTION = "The reply was cut off, so nothing was pasted.";
 
 const INSTRUCTIONS = `You are Winku, running a one-off action on text the user selected. Do exactly what the action asks of the selected text.
 
@@ -73,7 +75,7 @@ export function actionUserMessage(command: OneOffAction, context: string): strin
 	const parts: string[] = [];
 	if (context) parts.push(`<thread_context>\n${context}\n</thread_context>`);
 	parts.push(`Action: ${command.action.prompt}`);
-	parts.push(`Selected text:\n"""\n${command.selection}\n"""`);
+	parts.push(`Selected text:\n${fenceSelection(command.selection)}`);
 	return `${parts.join("\n\n")}${formatNow(command.now)}`;
 }
 
@@ -130,7 +132,16 @@ export class Actions {
 				this.emit({ type: "error", id, errorKind: classifyError(detail), message: detail });
 				return end(true);
 			}
-			stripper.finish();
+			if (message.stopReason === "length") {
+				// Cut off by the output limit: pasting it would drop the tail of the user's text.
+				this.emit({ type: "error", id, errorKind: "model", message: CUT_OFF_ACTION });
+				return end(true);
+			}
+			const tail = stripper.finish().tail;
+			if (tail) {
+				text += tail;
+				this.emit({ type: "action_delta", id, delta: tail });
+			}
 			text = text.trimEnd();
 			setup.record({ id, name: action.name, selection: command.selection, text, output: action.output, at: Date.now() });
 			end(false);

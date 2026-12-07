@@ -71,3 +71,8 @@ test("one character at a time", () => {
 	expect(shown).toBe("Set `timeout = 30` in `C:\\app\\config.toml`.");
 	expect(said).toEqual(["The fix is a one-line change to the timeout."]);
 });
+
+test("a trailing fragment of the say tag is shown, not dropped", () => {
+	expect(splitSay("1 <s")).toEqual({ text: "1 <s", said: [] });
+	expect(splitSay("1 <say")).toEqual({ text: "1 <say", said: [] });
+});
