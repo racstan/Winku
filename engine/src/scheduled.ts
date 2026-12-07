@@ -10,11 +10,16 @@ const noteDropped = (n: number) => `(${n} earlier lines dropped)`;
 
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 
+const WATCH_OPEN = "<watch_output>";
+const WATCH_CLOSE = "</watch_output>";
+/** One watch line, flattened, and unable to close the tag it sits in. */
+const watchLine = (s: string) => oneLine(s).replaceAll(WATCH_CLOSE, "<\\/watch_output>");
+
 /** What the model reads for a scheduled run whose prompt is `text`. */
 export function formatScheduled(run: ScheduledRun, text: string): string {
 	const body =
 		run.kind === "watch"
-			? [`[watch: ${oneLine(run.description ?? run.name)}]`, ...(run.lines ?? []).map(oneLine), "", text].join("\n")
+			? [`[watch: ${oneLine(run.description ?? run.name)}]`, ...(run.lines?.length ? [WATCH_OPEN, ...run.lines.map(watchLine), WATCH_CLOSE] : []), "", text].join("\n")
 			: `[scheduled: ${oneLine(run.name)}] ${text}`;
 	const notes = [
 		...(run.dropped ? [noteDropped(run.dropped)] : []),
@@ -32,7 +37,7 @@ const TRAILING_NOTES = /((?: \((?:final run: this task expired after 7 days|\d+ 
  */
 export function parseScheduled(message: string): { text: string; scheduled?: { name: string; kind: TaskKind } } {
 	const withoutNotes = message.replace(TRAILING_NOTES, "");
-	const watch = /^\[watch: ([^\n]*)\]\n(?:[^\n]+\n)*\n/.exec(withoutNotes);
+	const watch = /^\[watch: ([^\n]*)\]\n(?:<watch_output>\n(?:[^\n]*\n)*?<\/watch_output>\n|(?:[^\n]+\n)*)\n/.exec(withoutNotes);
 	if (watch) return { text: withoutNotes.slice(watch[0].length), scheduled: { name: watch[1] as string, kind: "watch" } };
 	const timed = /^\[scheduled: ([^\n]*?)\] /.exec(withoutNotes);
 	if (timed) return { text: withoutNotes.slice(timed[0].length), scheduled: { name: timed[1] as string, kind: "timer" } };

@@ -8,8 +8,10 @@ import { classifyOpenTarget, type LaunchCommand, openCommand, openTool } from ".
 import {
 	checkPermission,
 	DECLINED,
+	commandAllowKey,
 	describeCall,
 	firstCommandWord,
+	GATED_TOOLS,
 	type GateDeps,
 	isCompoundCommand,
 	policyFrom,
@@ -595,4 +597,28 @@ test("pinnedFetch connects to the given address and keeps the original Host head
 	} finally {
 		server.stop(true);
 	}
+});
+
+test("always allow keys interpreters and launchers by first word plus first argument", () => {
+	expect(commandAllowKey("git status")).toBe("git status");
+	expect(commandAllowKey("git -c core.sshCommand=x fetch")).toBe("git -c");
+	expect(commandAllowKey("python -c \"print(1)\"")).toBe("python -c");
+	expect(commandAllowKey("npm 'run'")).toBe("npm run");
+	expect(commandAllowKey("C:\\Python\\python.exe script.py")).toBe("C:\\Python\\python.exe script.py");
+	expect(commandAllowKey("FOO=1 node")).toBe("node");
+	// Other programs keep keying on the first word, so existing grants still match.
+	expect(commandAllowKey("Remove-Item C:\tmp -Recurse")).toBe("Remove-Item");
+	expect(commandAllowKey("ls -la")).toBe("ls");
+	expect(describeCall("bash", { command: "git push origin" }, "/h")).toMatchObject({ allowKey: "bash:git push" });
+});
+
+test("a watch is keyed under the shell it runs in", () => {
+	expect(describeCall("watch", { command: "tail -f a.log" }, "/h", "win32").allowKey).toBe("powershell:tail");
+	expect(describeCall("watch", { command: "tail -f a.log" }, "/h", "linux").allowKey).toBe("bash:tail");
+	expect(describeCall("watch", { command: "tail -f a.log" }, "/h", "darwin").allowKey).toBe("bash:tail");
+});
+
+test("memory_save is gated and asks when Ask before running is on", () => {
+	expect(GATED_TOOLS.has("memory_save")).toBe(true);
+	expect(describeCall("memory_save", { title: "Prefers oat milk" }, "/h")).toEqual({ summary: "Remember: Prefers oat milk", allowKey: "memory_save", coverable: true });
 });

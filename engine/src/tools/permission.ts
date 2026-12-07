@@ -5,7 +5,7 @@ import { RequestAborted } from "../requests.ts";
 import { resolveFromHome } from "./paths.ts";
 
 export const DECLINED = "The user declined to run this.";
-export const GATED_TOOLS = new Set(["write", "edit", "powershell", "bash", "open", "watch", "desktop_act", "desktop_press", "desktop_window", "clipboard_write", "clipboard_edit"]);
+export const GATED_TOOLS = new Set(["memory_save", "write", "edit", "powershell", "bash", "open", "watch", "desktop_act", "desktop_press", "desktop_window", "clipboard_write", "clipboard_edit"]);
 
 /** In a scheduled run nobody is at the keyboard: these ask even when "Ask before running" is off. */
 export const ASK_IN_SCHEDULED_RUN = new Set(["desktop_act", "desktop_press", "desktop_window"]);
@@ -23,15 +23,36 @@ export function policyFrom(askBeforeRunning: boolean, alwaysAllow: readonly stri
 	return { askBeforeRunning, alwaysAllow: new Set(alwaysAllow.map((k) => k.toLowerCase())) };
 }
 
-/** First word of a command line, without quotes or a leading call operator: "Remove-Item", "git". */
-export function firstCommandWord(command: string): string {
+/** Splits a command line into its first word (without quotes, a call operator or env assignments) and what follows it. */
+function splitCommand(command: string): { word: string; rest: string } {
 	let rest = command.trim();
 	// PowerShell's call operator (& "C:\x.exe") and bash env assignments (FOO=1 cmd).
 	rest = rest.replace(/^&\s*/, "");
 	while (/^[A-Za-z_][A-Za-z0-9_]*=\S*\s+/.test(rest)) rest = rest.replace(/^[A-Za-z_][A-Za-z0-9_]*=\S*\s+/, "");
 	const quoted = /^(["'])(.*?)\1/.exec(rest);
-	if (quoted) return quoted[2] ?? "";
-	return rest.split(/[\s;|&()<>]/)[0] ?? "";
+	if (quoted) return { word: quoted[2] ?? "", rest: rest.slice(quoted[0].length) };
+	const word = rest.split(/[\s;|&()<>]/)[0] ?? "";
+	return { word, rest: rest.slice(word.length) };
+}
+
+/** First word of a command line, without quotes or a leading call operator: "Remove-Item", "git". */
+export function firstCommandWord(command: string): string {
+	return splitCommand(command).word;
+}
+
+/** Programs that run other programs or code: "always allow" for these includes the first argument. */
+const LAUNCHERS = new Set(["python", "python3", "py", "node", "bun", "deno", "git", "npm", "npx", "pnpm", "yarn", "pwsh", "powershell", "bash", "sh", "cmd", "ruby", "perl"]);
+
+/**
+ * What "always allow" remembers for a command: its first word, plus the first argument when the
+ * word is an interpreter or launcher (`git status`, not every use of `git`).
+ */
+export function commandAllowKey(command: string): string {
+	const { word, rest } = splitCommand(command);
+	const name = (word.split(/[\\/]/).pop() ?? word).toLowerCase().replace(/\.exe$/, "");
+	if (!LAUNCHERS.has(name)) return word;
+	const arg = /^\s+("[^"]*"|'[^']*'|[^\s;|&()<>]+)/.exec(rest)?.[1];
+	return arg ? `${word} ${arg.replace(/^(["'])(.*)\1$/, "$2")}` : word;
 }
 
 /**
@@ -55,7 +76,8 @@ export interface GateCheck {
 }
 
 /** What to show the user and the key for "Always allow", for a gated tool call. */
-export function describeCall(tool: string, args: Record<string, unknown>, home: string): GateCheck {
+/** `platform` decides the shell a watch runs in (tasks.ts): PowerShell on Windows, else bash. */
+export function describeCall(tool: string, args: Record<string, unknown>, home: string, platform: string = process.platform): GateCheck {
 	const str = (key: string) => (typeof args[key] === "string" ? (args[key] as string) : "");
 	switch (tool) {
 		case "write":
@@ -68,7 +90,7 @@ export function describeCall(tool: string, args: Record<string, unknown>, home: 
 			const command = str("command");
 			return {
 				summary: `Run: ${oneLine(command)}`,
-				allowKey: `${tool}:${firstCommandWord(command)}`,
+				allowKey: `${tool}:${commandAllowKey(command)}`,
 				coverable: !isCompoundCommand(command),
 			};
 		}
@@ -76,7 +98,7 @@ export function describeCall(tool: string, args: Record<string, unknown>, home: 
 			const command = str("command");
 			return {
 				summary: `Watch, running in the background: ${oneLine(command)}`,
-				allowKey: `powershell:${firstCommandWord(command)}`,
+				allowKey: `${platform === "win32" ? "powershell" : "bash"}:${commandAllowKey(command)}`,
 				coverable: !isCompoundCommand(command),
 			};
 		}
@@ -88,6 +110,8 @@ export function describeCall(tool: string, args: Record<string, unknown>, home: 
 			return { summary: `Put on the clipboard: ${oneLine(str("text"))}`, allowKey: tool, coverable: true };
 		case "clipboard_edit":
 			return { summary: `Edit the clipboard: ${oneLine(str("oldText"), 70)} → ${oneLine(str("newText"), 70)}`, allowKey: tool, coverable: true };
+		case "memory_save":
+			return { summary: `Remember: ${oneLine(str("title"))}`, allowKey: tool, coverable: true };
 		default:
 			return { summary: tool, allowKey: tool, coverable: true };
 	}
