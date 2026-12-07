@@ -1722,23 +1722,25 @@
 						<div class="label"><span class="title">How Winku does things</span><span class="desc">Short guides for kinds of tasks. Winku reads one before a task like it, and adds a note when you correct it or a task took trial and error.</span></div>
 					</div>
 					{#each skills.filter((s) => !s.archived) as skill (skill.name)}
-						<div class="row stack">
+						<div class="row">
 							<div class="label"><span class="title">{skill.name}{skill.builtin ? " · built in" : ""}</span><span class="desc">{skill.description}</span></div>
 							<div class="inline end">
-								<button type="button" class="btn" onclick={() => openSkill(skill.name)}>{skillOpen === skill.name ? "Close" : skill.builtin ? "View" : "View or edit"}</button>
+								<button type="button" class="btn" onclick={() => openSkill(skill.name)}>{skillOpen === skill.name ? "Close" : skill.builtin ? "View" : "Edit"}</button>
 								{#if !skill.builtin}
-									<button type="button" class="btn" onclick={() => archiveSkill(skill.name, true)}>Archive</button>
+									<button type="button" class="btn ghost" onclick={() => archiveSkill(skill.name, true)}>Archive</button>
 								{/if}
 							</div>
-							{#if skillOpen === skill.name}
+						</div>
+						{#if skillOpen === skill.name}
+							<div class="row stack">
 								<textarea rows="12" aria-label="Skill {skill.name}" spellcheck="false" readonly={skillBuiltin} bind:value={skillText}></textarea>
 								{#if !skillBuiltin}
 									<div class="inline end">
 										<button type="button" class="btn" onclick={saveSkill}>Save</button>
 									</div>
 								{/if}
-							{/if}
-						</div>
+							</div>
+						{/if}
 					{/each}
 					{#if skillError}<p class="status bad">{skillError}</p>{/if}
 					{#if skills.some((s) => s.archived)}
