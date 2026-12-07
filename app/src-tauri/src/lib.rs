@@ -48,8 +48,11 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().data_dir()?.join("winku");
             // Jobs load before the engine is ready; their notices wait for its `ready`.
-            app.manage(scheduler::Scheduler::open(data_dir.clone()));
-            app.manage(settings::Store::open(data_dir));
+            let store = settings::Store::open(data_dir.clone());
+            // Restored watches don't start while "Ask before running" is on.
+            let hold_watches = store.get().ask_before_running;
+            app.manage(scheduler::Scheduler::open(data_dir, hold_watches));
+            app.manage(store);
             app.manage(window::WindowState::default());
             app.manage(hotkeys::HotkeyState::default());
             app.manage(engine::Engine::new());
@@ -159,6 +162,7 @@ pub fn run() {
         .expect("failed to build Winku")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                visuals::remove_browser_dir();
                 scheduler::shutdown(app);
                 if let Some(engine) = app.try_state::<engine::Engine>() {
                     engine.shutdown();

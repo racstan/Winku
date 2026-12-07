@@ -107,11 +107,30 @@ fn from_history(
     )
 }
 
+/// The most clipboard text that goes into a tool result or the history, in characters.
+pub const MAX_TEXT_CHARS: usize = 50_000;
+
+/// `text` cut to `MAX_TEXT_CHARS` characters (on a character boundary) with a short note of the
+/// full length; unchanged when it fits.
+pub fn cap_text(text: String) -> String {
+    let Some((end, _)) = text.char_indices().nth(MAX_TEXT_CHARS) else {
+        return text;
+    };
+    let total = text.chars().count();
+    let mut out = text;
+    out.truncate(end);
+    out.push_str(&format!("
+(truncated, {total} characters in all)"));
+    out
+}
+
 fn content(raw: Raw, include_image: bool) -> Result<Content, String> {
     Ok(match raw {
         Raw::Empty => Content::Empty,
         Raw::Private => Content::Private,
-        Raw::Text(text) => Content::Text { text },
+        Raw::Text(text) => Content::Text {
+            text: cap_text(text),
+        },
         Raw::Files(paths) => Content::Files { paths },
         Raw::Dib(_) | Raw::Png(_) => {
             let image = match raw {
@@ -314,6 +333,19 @@ pub fn decode_hdrop(data: &[u8]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_text_is_cut_on_a_char_boundary_with_a_note() {
+        let short = "héllo".to_string();
+        assert_eq!(cap_text(short.clone()), short);
+        let exact = "é".repeat(MAX_TEXT_CHARS);
+        assert_eq!(cap_text(exact.clone()), exact);
+        let long = "é".repeat(MAX_TEXT_CHARS + 5);
+        let out = cap_text(long);
+        assert!(out.starts_with(&"é".repeat(MAX_TEXT_CHARS)));
+        assert!(out.ends_with("(truncated, 50005 characters in all)"));
+        assert_eq!(out.chars().filter(|c| *c == 'é').count(), MAX_TEXT_CHARS);
+    }
 
     /// A 2×2 32-bit bottom-up DIB: bottom row red, green; top row blue, white.
     fn dib32(alpha: u8) -> Vec<u8> {

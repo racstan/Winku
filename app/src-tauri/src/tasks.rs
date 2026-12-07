@@ -259,9 +259,10 @@ pub struct Tasks {
 
 impl Tasks {
     /// Jobs as loaded from the file, after Winku was closed: the restart pass. Late timers end,
-    /// loops that missed a run run at the first idle moment, watches start again; each gets a
+    /// loops that missed a run run at the first idle moment, watches start again (unless
+    /// `hold_watches`, "Ask before running" being on: they stay listed, paused); each gets a
     /// notice.
-    pub fn restore(jobs: Vec<Job>, now: u64) -> Self {
+    pub fn restore(jobs: Vec<Job>, now: u64, hold_watches: bool) -> Self {
         let mut tasks = Tasks::default();
         for job in jobs {
             if tasks.jobs.iter().any(|j| j.id == job.id) {
@@ -293,7 +294,14 @@ impl Tasks {
                     }
                 }
                 Kind::Watch => {
-                    if !job.expired(now) {
+                    if !job.expired(now) && hold_watches {
+                        // Approved while the switch was off: not started unasked. It stays
+                        // listed; a restart with the switch off starts it, or Cancel ends it.
+                        tasks.effects.notices.push(format!(
+                            "Watch \"{}\" is paused: \"Ask before running\" is on. Turn it off and restart Winku to start it again, or cancel it.",
+                            job.name
+                        ));
+                    } else if !job.expired(now) {
                         tasks.effects.start_watches.push(job.id.clone());
                         tasks
                             .effects
@@ -1256,6 +1264,7 @@ mod tests {
                 ..job("abcd0123", Kind::Loop, Some(T0 + LIFETIME + DAY))
             }],
             T0,
+            false,
         );
         let now = T0 + LIFETIME;
         let fire = tasks.poll(now, true).unwrap();
@@ -1396,7 +1405,7 @@ mod tests {
             job("00000005", Kind::Loop, Some(now - 30 * MINUTE)),
             job("00000006", Kind::Watch, None),
         ];
-        let mut tasks = Tasks::restore(jobs, now);
+        let mut tasks = Tasks::restore(jobs, now, false);
         let effects = tasks.take_effects();
         assert_eq!(
             effects.notices,
@@ -1432,6 +1441,18 @@ mod tests {
             fire.run.job_id, "00000002",
             "seen due at restart, so it runs"
         );
+    }
+
+    #[test]
+    fn restored_watches_are_held_while_ask_before_running_is_on() {
+        let now = T0 + DAY;
+        let mut tasks = Tasks::restore(vec![job("00000006", Kind::Watch, None)], now, true);
+        let effects = tasks.take_effects();
+        assert!(effects.start_watches.is_empty());
+        assert_eq!(effects.notices.len(), 1);
+        assert!(effects.notices[0].contains("paused"), "{:?}", effects.notices);
+        // Still listed, so it can be cancelled.
+        assert_eq!(tasks.jobs().len(), 1);
     }
 
     #[test]

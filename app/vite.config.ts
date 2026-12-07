@@ -8,7 +8,7 @@ export default defineConfig({
 	root,
 	plugins: [svelte()],
 	clearScreen: false,
-	server: { port: 5173, strictPort: true, host: "0.0.0.0" },
+	server: { port: 5173, strictPort: true, host: process.env.WINKU_DEV_HOST || "127.0.0.1" },
 	build: {
 		outDir: resolve(root, "dist"),
 		emptyOutDir: true,

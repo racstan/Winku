@@ -16,6 +16,13 @@ pub const FILE_NAME: &str = "settings.json";
 
 /// Default cap on the Main model's context window, in tokens.
 pub const DEFAULT_CONTEXT_LIMIT: u64 = 250_000;
+/// The smallest context limit, and the smallest compaction reserve (the UI's own limits).
+const MIN_CONTEXT_LIMIT: u64 = 16_384;
+const MIN_RESERVE_TOKENS: u64 = 1_024;
+const UPDATE_MODES: [&str; 3] = ["auto", "notify", "off"];
+/// `ThinkingLevel` in engine/src/protocol.ts.
+const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+const ACTION_OUTPUTS: [&str; 3] = ["replace", "show", "agent"];
 
 type Extra = Map<String, Value>;
 
@@ -29,8 +36,11 @@ pub struct Settings {
     /// None = follow main with thinking "off".
     pub quick: Option<ModelChoice>,
     /// The Main model's context window is capped here; a smaller window is used as is.
+    #[serde(deserialize_with = "lenient_context_limit")]
     pub context_limit: u64,
+    #[serde(deserialize_with = "lenient_reserve")]
     pub compaction_reserve_tokens: Option<u64>,
+    #[serde(deserialize_with = "lenient_bool")]
     pub ask_before_running: bool,
     pub always_allow: Vec<String>,
     pub assistant_style: String,
@@ -44,6 +54,7 @@ pub struct Settings {
     pub memory: Memory,
     pub search: Search,
     pub updates: String,
+    #[serde(deserialize_with = "lenient_bool")]
     pub launch_at_login: bool,
     #[serde(flatten)]
     pub extra: Extra,
@@ -242,6 +253,33 @@ impl Appearance {
 /// True for `#` and six hex digits.
 fn is_hex_colour(v: &str) -> bool {
     v.len() == 7 && v.starts_with('#') && v[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// A number as written by hand: a JSON number or a string holding one (`"250000"`).
+fn lenient_u64(v: &Value) -> Option<u64> {
+    match v {
+        Value::Number(n) => n.as_u64(),
+        Value::String(s) => s.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+fn lenient_context_limit<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    Ok(lenient_u64(&Value::deserialize(d)?).unwrap_or(DEFAULT_CONTEXT_LIMIT))
+}
+
+fn lenient_reserve<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    Ok(lenient_u64(&Value::deserialize(d)?))
+}
+
+/// A boolean as written by hand: `true`/`false`, or the strings "true", "false", "yes", "no"
+/// (any case). Anything else reads as false.
+fn lenient_bool<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Bool(b) => b,
+        Value::String(s) => matches!(s.trim().to_lowercase().as_str(), "true" | "yes"),
+        _ => false,
+    })
 }
 
 /// `collapseSeconds` as written by hand: a value that is negative, fractional, too big for a
@@ -598,7 +636,27 @@ impl Settings {
         self.search.normalize();
         self.eyes.normalize();
         self.appearance.normalize();
+        self.context_limit = self.context_limit.max(MIN_CONTEXT_LIMIT);
+        self.compaction_reserve_tokens = self
+            .compaction_reserve_tokens
+            .map(|r| r.clamp(MIN_RESERVE_TOKENS, self.context_limit / 2));
+        if !UPDATE_MODES.contains(&self.updates.as_str()) {
+            self.updates = DEFAULT_UPDATES.into();
+        }
+        for choice in [self.main.as_mut(), self.quick.as_mut()]
+            .into_iter()
+            .flatten()
+        {
+            if !THINKING_LEVELS.contains(&choice.thinking.as_str()) {
+                choice.thinking = default_thinking();
+            }
+        }
         let defaults = default_actions();
+        for action in &mut self.actions {
+            if !ACTION_OUTPUTS.contains(&action.output.as_str()) {
+                action.output = "replace".into();
+            }
+        }
         self.actions.truncate(5);
         let have = self.actions.len();
         self.actions.extend(defaults.into_iter().skip(have));
@@ -787,7 +845,13 @@ pub fn reset(current: &Settings, scope: &str) -> Result<Settings, String> {
             fresh!(search.extra);
         }
         "speech" => fresh!(voice.extra),
-        "memory" => fresh!(memory.extra),
+        "memory" => {
+            fresh!(memory.extra);
+            // The voice-profile choice and app mappings (not the profile files).
+            let extra = std::mem::take(&mut s.voice_profiles.extra);
+            s.voice_profiles = d.voice_profiles.clone();
+            s.voice_profiles.extra = extra;
+        }
         "actions" => s.actions = d.actions,
         "keys" => {
             fresh!(hotkeys.extra);
@@ -1427,6 +1491,57 @@ mod tests {
     }
 
     #[test]
+    fn normalize_clamps_limits_and_resets_unknown_values() {
+        let mut s = Settings::default();
+        s.context_limit = 100;
+        s.compaction_reserve_tokens = Some(10);
+        s.updates = "sometimes".into();
+        s.main = Some(ModelChoice {
+            id: "m".into(),
+            thinking: "ultra".into(),
+            extra: Extra::new(),
+        });
+        s.actions[0].output = "email".into();
+        s.normalize();
+        assert_eq!(s.context_limit, 16_384);
+        assert_eq!(s.compaction_reserve_tokens, Some(1_024));
+        assert_eq!(s.updates, DEFAULT_UPDATES);
+        assert_eq!(s.main.as_ref().unwrap().thinking, "medium");
+        assert_eq!(s.actions[0].output, "replace");
+
+        s.context_limit = 20_000;
+        s.compaction_reserve_tokens = Some(500_000);
+        s.normalize();
+        assert_eq!(s.compaction_reserve_tokens, Some(10_000));
+        s.compaction_reserve_tokens = None;
+        s.normalize();
+        assert_eq!(s.compaction_reserve_tokens, None);
+        s.updates = "off".into();
+        s.normalize();
+        assert_eq!(s.updates, "off");
+    }
+
+    #[test]
+    fn hand_typed_strings_load_instead_of_failing() {
+        let s: Settings = serde_json::from_str(
+            r#"{"contextLimit": "300000", "compactionReserveTokens": " 5000 ",
+                "askBeforeRunning": "yes", "launchAtLogin": "False"}"#,
+        )
+        .unwrap();
+        assert_eq!(s.context_limit, 300_000);
+        assert_eq!(s.compaction_reserve_tokens, Some(5_000));
+        assert!(s.ask_before_running);
+        assert!(!s.launch_at_login);
+        let s: Settings = serde_json::from_str(
+            r#"{"contextLimit": "lots", "compactionReserveTokens": "x", "askBeforeRunning": "TRUE"}"#,
+        )
+        .unwrap();
+        assert_eq!(s.context_limit, DEFAULT_CONTEXT_LIMIT);
+        assert_eq!(s.compaction_reserve_tokens, None);
+        assert!(s.ask_before_running);
+    }
+
+    #[test]
     fn reset_page_changes_only_that_page() {
         let t = touched();
         let d = Settings::default();
@@ -1466,7 +1581,7 @@ mod tests {
 
         let s = r("memory");
         assert!(s.memory.recall);
-        assert_eq!(s.voice_profiles.default, "formal");
+        assert_eq!(s.voice_profiles, d.voice_profiles);
         assert_eq!(s.voice.say, "full");
 
         let s = r("actions");

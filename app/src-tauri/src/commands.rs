@@ -382,7 +382,7 @@ pub async fn memory_model_remove(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn open_visual(app: AppHandle, store: State<'_, Store>, id: String) -> Result<(), String> {
     // A copy carrying the visual policy, never the saved file: a browser has no sandbox or header.
-    let out = std::env::temp_dir().join("winku-visuals");
+    let out = crate::visuals::browser_dir();
     let file = crate::visuals::browser_copy(&store.data_dir, &id, &out).ok_or("no such visual")?;
     use tauri_plugin_opener::OpenerExt;
     app.opener()

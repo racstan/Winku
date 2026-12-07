@@ -70,12 +70,24 @@ fn entry(account: Account) -> Result<Entry, String> {
         .map_err(|e| format!("credential store unavailable: {e}{KEYRING_HINT}"))
 }
 
-/// The stored key, or None when there is none or the store can't be read.
-pub fn get(account: Account) -> Option<String> {
-    match entry(account).and_then(|e| e.get_password().map_err(|e| e.to_string())) {
-        Ok(key) if !key.is_empty() => Some(key),
-        _ => None,
+/// The stored key: `Ok(None)` when there is none, `Err` when the store can't be read (a locked
+/// or missing keyring), so "no key" and "couldn't look" stay apart.
+pub fn read(account: Account) -> Result<Option<String>, String> {
+    let entry = entry(account)?;
+    classify(entry.get_password())
+}
+
+fn classify(result: Result<String, keyring::Error>) -> Result<Option<String>, String> {
+    match result {
+        Ok(key) if !key.is_empty() => Ok(Some(key)),
+        Ok(_) | Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(format!("{e}{KEYRING_HINT}")),
     }
+}
+
+/// The stored key, or None when there is none or the store can't be read (see `read`).
+pub fn get(account: Account) -> Option<String> {
+    read(account).ok().flatten()
 }
 
 pub fn set(account: Account, key: &str) -> Result<(), String> {
@@ -93,6 +105,19 @@ pub fn clear(account: Account) -> Result<(), String> {
 
 pub fn present(account: Account) -> bool {
     get(account).is_some()
+}
+
+#[cfg(test)]
+mod read_tests {
+    use super::classify;
+
+    #[test]
+    fn a_read_error_is_not_no_key() {
+        assert_eq!(classify(Ok("sk-1".into())), Ok(Some("sk-1".into())));
+        assert_eq!(classify(Ok(String::new())), Ok(None));
+        assert_eq!(classify(Err(keyring::Error::NoEntry)), Ok(None));
+        assert!(classify(Err(keyring::Error::NoStorageAccess("locked".into()))).is_err());
+    }
 }
 
 #[cfg(test)]
