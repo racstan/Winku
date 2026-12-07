@@ -380,11 +380,16 @@ export class MainState {
 			return;
 		}
 		if (this.busy || this.speaking) {
-			if (this.busy) await shell.send({ type: "abort" });
-			await this.stopSpeaking();
+			await this.stop();
 			return;
 		}
 		await this.hide();
+	}
+
+	/** Stops the work in hand, like Esc: the running reply is aborted and any speech stops. */
+	async stop() {
+		if (this.busy) await shell.send({ type: "abort" });
+		await this.stopSpeaking();
 	}
 
 	async stopSpeaking() {

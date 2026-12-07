@@ -16,6 +16,12 @@
 </script>
 
 <div class="meta" class:pills={look === "pills"} class:merged={look === "merged"}>
+	{#if app.busy || app.speaking}
+		<!-- While it works or speaks: stops it, like Esc. mousedown keeps the focus in the message box. -->
+		<button type="button" class="mono item level stop" title="Stop (Esc)" onmousedown={(event) => event.preventDefault()} onclick={() => app.stop()}>
+			<span class="square" aria-hidden="true"></span>Stop
+		</button>
+	{/if}
 	{#if app.updateReady}
 		<button type="button" class="mono item level" title="Install Winku {app.updateReady} and restart" onclick={() => shell.updateRestart()}>Restart to update</button>
 	{/if}
@@ -35,6 +41,18 @@
 <style>
 	.word {
 		display: inline-block;
+	}
+	.stop {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		color: var(--text);
+	}
+	.square {
+		width: 7px;
+		height: 7px;
+		border-radius: 1.5px;
+		background: currentColor;
 	}
 	.meta {
 		display: flex;
