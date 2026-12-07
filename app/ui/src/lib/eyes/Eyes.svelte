@@ -7,7 +7,7 @@
 	import { untrack } from "svelte";
 	import { cubicOut } from "svelte/easing";
 	import { Tween } from "svelte/motion";
-	import { type BrowId, type LashId, type MouthId, type MustacheId, type NoseId, onSkin, partColours, THEMES, type ThemeId } from "../appearance.ts";
+	import { type BrowId, type LashId, type MouthId, type MustacheId, type NoseId, onSkin, partColours, type ThemeId } from "../appearance.ts";
 	import Mouth from "./Mouth.svelte";
 	import Skin from "./Skin.svelte";
 	import { browParts, lashParts, type LashShape } from "./addons.ts";
@@ -32,7 +32,7 @@
 		reduceMotion?: boolean;
 		/** Where the eyes look, toward the pointer, in eye-size units (gaze.ts). On top of the look's own gaze. */
 		follow?: [number, number];
-		/** The theme whose face the eyes sit on, when not the page's own (the gallery). */
+		/** Ignored: the face never follows the theme (kept so callers that pass it still type-check). */
 		theme?: ThemeId;
 		/** Eyelashes and eyebrows (SPEC §4, Appearance), off by default; when not given, the page's own choice.
 		 * Hair, mustache and beard sit outside the eyes: Hair.svelte, FaceParts.svelte. */
@@ -59,20 +59,20 @@
 		nose?: NoseId;
 		/** The mustache over the mouth, which then sits a little lower; when not given, the page's own. */
 		mustache?: MustacheId;
-		/** The skin tone of the face behind the eyes (`null` = the theme's face); when not given, the page's own. */
+		/** Draw the face (skin or default) behind the eyes; the main window draws its own under the dot field. */
+		face?: boolean;
+		/** The skin tone of the face behind the eyes (`null` = the default dark face); when not given, the page's own. */
 		skin?: string | null;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0, mouth, nose, mustache, skin }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0, mouth, nose, mustache, skin, face = true }: Props = $props();
 
 	const uid = $props.id();
 	const rawLook = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
 	const skinTone = $derived(skin === undefined ? faceState.skin : skin);
-	// On a light face (a light theme or skin tone) the colour is darkened to stay visible; dark faces draw it as it is.
-	const look = $derived.by(() => {
-		const t = theme ?? faceState.theme;
-		return THEMES[t].light || skinTone ? { ...rawLook, colour: onSkin(rawLook.colour, t, skinTone) } : rawLook;
-	});
+	// On a skin tone the colour is kept readable (onSkin); the default face is dark and draws it as
+	// it is. The theme plays no part: the face looks the same on every theme.
+	const look = $derived(skinTone ? { ...rawLook, colour: onSkin(rawLook.colour, skinTone) } : rawLook);
 	// The caret glance only adds to the resting face, not to a state with its own pose.
 	const aim = $derived(expression === "idle" || expression === "squint" ? gaze : ([0, 0] as const));
 	// Motion tuning; undefined (the gallery) means today's behaviour.
@@ -166,7 +166,7 @@
 	const mouthKind = $derived(mouth ?? faceState.mouth);
 	const noseKind = $derived(nose ?? faceState.nose);
 	const inks = $derived(
-		partColours({ ...faceState, lashColour: lashColour === undefined ? faceState.lashColour : lashColour, browColour: browColour === undefined ? faceState.browColour : browColour, skin: skinTone }, theme ?? faceState.theme),
+		partColours({ ...faceState, lashColour: lashColour === undefined ? faceState.lashColour : lashColour, browColour: browColour === undefined ? faceState.browColour : browColour, skin: skinTone }),
 	);
 	const lashInk = $derived(inks.lashes);
 	const browInk = $derived(inks.brows);
@@ -524,7 +524,7 @@
 	role="img"
 	aria-label={label}
 >
-	{#if skinTone}
+	{#if face}
 		<Skin tone={skinTone} {eyeSize} {width} height={box} />
 	{/if}
 	<div

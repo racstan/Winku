@@ -188,10 +188,10 @@ Owned by the shell (`app/src-tauri/src/settings.rs`); the TypeScript mirror is `
   "appearance": { "hair": "none", "hairColour": "#5B3B2C",      // hair: none | tuft | bangs | bun | curly | spiky | swept | sidebangs | bob | long | waves | ponytail | pigtails (SPEC §4 Appearance)
                   "mustache": "none", "mustacheColour": null,       // none | classic | handlebar | pencil | walrus; colour null = the hair colour
                   "beard": "none", "beardColour": null,             // none | stubble | goatee | chinstrap | full; colour null = the hair colour
-                  "lashes": "none", "lashColour": null,             // none | feminine | masculine; colour null = automatic for the theme
+                  "lashes": "none", "lashColour": null,             // none | feminine | masculine; colour null = automatic for the face (dark on a light skin)
                   "brows": "none", "browColour": null,              // none | soft | natural | thick | arched; colour null = automatic. Unknown styles read as none, bad colours as the default
                   "mouth": "line", "nose": "none",                  // mouth: line | cartoon | cat | dot | none; nose: none | button | cat | curve; in the eye colour; unknown reads as the default
-                  "skin": null },                                   // null = the theme's face, or a #RRGGBB skin tone for the face in the pill; a bad value reads as null
+                  "skin": null },                                   // null = the Classic dark face (never the theme's), or a #RRGGBB skin tone for the face in the pill; a bad value reads as null
   "voice": { "stt": "moonshine-base", "tts": "supertonic", "ttsVoice": 5, "ttsSteps": 8, "ttsSpeed": 1.05, "osVoice": null, "reply": "mirror", "say": "enough", "listeningPaused": false, "inputDevice": null, "outputDevice": null },
   "search": { "provider": "off", "searxngUrl": "http://localhost:8080" },   // sent to the engine as search; unknown provider reads as off (the default: none chosen), a non-http(s) address as the default; a file without it loads as brave when a Brave key is saved
   "memory": { "recall": true, "tidy": true },   // sent to the engine as memoryRecall / memoryTidy

@@ -14,6 +14,8 @@
 	import { ms } from "../lib/motion.ts";
 	import Eyes from "../lib/eyes/Eyes.svelte";
 	import Dots from "../lib/eyes/Dots.svelte";
+	import Skin from "../lib/eyes/Skin.svelte";
+	import { faceState } from "../lib/appearance.svelte.ts";
 	import { lookFor } from "../lib/eyes/look.ts";
 	import { GAZE_REST_MS, gazeToward, TickleDetector } from "../lib/eyes/gaze.ts";
 	import Meta from "./Meta.svelte";
@@ -239,6 +241,10 @@
 	style:--eye="{d.eye}px"
 	style:--drop-tint={app.tint}
 >
+	<!-- The face (skin or the default dark face) under the dot field, so the dots show on it. -->
+	<div class="face-slot" aria-hidden="true">
+		<Skin tone={faceState.skin} eyeSize={d.eye} width={d.pillW} height={d.pillH} />
+	</div>
 	<Dots
 		bind:this={dots}
 		width={open ? width : d.pillW}
@@ -295,6 +301,7 @@
 			hoverStill={app.eyes.hoverStill}
 			onsaccade={(from, to) => app.eyes.saccaded(from, to)}
 			pressure={app.eyes.pressure}
+			face={false}
 		/>
 		{#if (app.updateReady || waiting > 0) && !open}
 			<span class="badges">
@@ -388,13 +395,23 @@
 		user-select: none;
 		touch-action: none;
 	}
-	.right .eyes {
+	.right .eyes,
+	.right .face-slot {
 		left: auto;
 		right: 0;
 	}
-	.above .eyes {
+	.above .eyes,
+	.above .face-slot {
 		top: auto;
 		bottom: 0;
+	}
+	.face-slot {
+		position: absolute;
+		top: 0;
+		left: 0;
+		width: var(--pill-w);
+		height: var(--pill-h);
+		pointer-events: none;
 	}
 	.eyes:focus-visible {
 		outline-offset: -3px;

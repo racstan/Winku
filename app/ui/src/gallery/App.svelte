@@ -190,7 +190,7 @@
 		</div>
 		<div class="picks" role="radiogroup" aria-label="Skin">
 			<span>Skin</span>
-			<button type="button" role="radio" aria-checked={skin === null} class:on={skin === null} onclick={() => (skin = null)}>Theme</button>
+			<button type="button" role="radio" aria-checked={skin === null} class:on={skin === null} onclick={() => (skin = null)}>Classic</button>
 			{#each SKIN_TONES as c (c.hex)}
 				<button type="button" role="radio" aria-checked={skin === c.hex} class:on={skin === c.hex} onclick={() => (skin = c.hex)}>{c.label}</button>
 			{/each}

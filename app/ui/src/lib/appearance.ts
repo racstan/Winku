@@ -178,9 +178,15 @@ export const SKIN_TONES = [
 	{ label: "Ebony", hex: "#4B2C1C" },
 ] as const;
 
-/** True when the face the eyes sit on is light: a light skin tone, or a light theme without one. */
-export function faceIsLight(skin: string | null | undefined, theme: ThemeId): boolean {
-	return isHexColour(skin) ? luminance(skin) > 0.18 : THEMES[theme].light;
+/**
+ * The face is Winku's own and never follows the theme (the theme styles only the bar, bubbles and
+ * windows). Without a skin tone it is today's dark face: Midnight's face colours, on every theme.
+ */
+export const DEFAULT_FACE = { hi: "#181B22", lo: "#07080C", edge: "#000000" } as const;
+
+/** True when the face the eyes sit on is light: a light skin tone. The default face is dark. */
+export function faceIsLight(skin: string | null | undefined): boolean {
+	return isHexColour(skin) && luminance(skin) > 0.18;
 }
 
 /** The skin's gradient: a little lighter on top, deeper below, and a soft edge shade. */
@@ -188,14 +194,19 @@ export function skinInk(skin: string): { hi: string; lo: string; edge: string } 
 	return { hi: mix(skin, "#FFFFFF", 0.12), lo: mix(skin, "#000000", 0.18), edge: mix(skin, "#000000", 0.35) };
 }
 
+/** The face's gradient: the skin tone's, or the default dark face. Never the theme's. */
+export function faceInk(skin: string | null | undefined): { hi: string; lo: string; edge: string } {
+	return isHexColour(skin) ? skinInk(skin) : DEFAULT_FACE;
+}
+
 /**
  * How an eye-coloured part (eyes, mouth, nose) is drawn on the face: on a skin tone it keeps its
  * colour while it stands out (contrast 3), else is darkened toward black on a light tone or
- * lightened toward white on a deep one until it does; without one,
- * as `onFace` (unchanged on dark themes, darkened on light ones).
+ * lightened toward white on a deep one until it does; on the default dark face, as it is. The
+ * theme plays no part.
  */
-export function onSkin(colour: string, theme: ThemeId, skin: string | null | undefined): string {
-	if (!isHexColour(skin)) return onFace(colour, theme);
+export function onSkin(colour: string, skin: string | null | undefined): string {
+	if (!isHexColour(skin)) return colour;
 	if (!isHexColour(colour) || contrast(colour, skin) >= 3) return colour;
 	if (luminance(skin) > 0.18) return darkenFor(colour, skin);
 	// A deep tone: lighten toward white instead, keeping the hue.
@@ -266,7 +277,7 @@ export const HAIR_COLOURS = [
 ] as const;
 
 /** Settings > Appearance: every part's style and colour. `null` colours: the mustache and beard
- * follow the hair, the lashes and brows take the automatic colour for the theme. */
+ * follow the hair, the lashes and brows take the automatic colour for the face (skin). */
 export interface Appearance {
 	hair: HairId;
 	hairColour: string;
@@ -315,11 +326,11 @@ export function appearanceOf(raw: Partial<Record<keyof Appearance, unknown>> | u
 	};
 }
 
-/** The colours each part is drawn in on `theme`: the hair's own, the mustache and beard's own or
+/** The colours each part is drawn in (never the theme's): the hair's own, the mustache and beard's own or
  * the hair's, and the lashes and brows' own or the automatic one (dark on a light face, a soft
  * light colour on a dark one). */
-export function partColours(a: Appearance, theme: ThemeId): { hair: string; mustache: string; beard: string; lashes: string; brows: string } {
-	const auto = faceIsLight(a.skin, theme) ? "#2B2433" : "#F3EEFC";
+export function partColours(a: Appearance): { hair: string; mustache: string; beard: string; lashes: string; brows: string } {
+	const auto = faceIsLight(a.skin) ? "#2B2433" : "#F3EEFC";
 	return {
 		hair: a.hairColour,
 		mustache: a.mustacheColour ?? a.hairColour,
