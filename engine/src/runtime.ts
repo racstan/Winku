@@ -10,6 +10,8 @@ import {
 } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { registerExtensionProviders } from "./extensions.ts";
+import { isIP } from "node:net";
+import { isPrivateAddress } from "./tools/web.ts";
 import { createFauxProvider, FAUX_PROVIDER, type FauxOptions } from "./faux.ts";
 import type { CustomModel, ErrorKind, ModelInfo, ProviderConfig, ProviderInfo, ThinkingLevel } from "./protocol.ts";
 
@@ -100,6 +102,23 @@ export async function builtInProviderIds(): Promise<Set<string>> {
 	return new Set([...runtime.getProviders().map((p) => p.id), CUSTOM_PROVIDER, FAUX_PROVIDER]);
 }
 
+/**
+ * A custom endpoint over plain http sends the API key in the clear, so it is only allowed for this
+ * computer or the local network (loopback, private and LAN addresses, .local and bare host names).
+ */
+export function checkEndpointUrl(baseUrl: string): void {
+	let url: URL;
+	try {
+		url = new URL(baseUrl);
+	} catch {
+		return; // not a URL: the request itself reports it
+	}
+	if (url.protocol !== "http:") return;
+	const host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+	const local = isIP(host) ? isPrivateAddress(host) : !host.includes(".") || /\.(localhost|local|lan|internal|home|home\.arpa)$/.test(host);
+	if (!local) throw new EngineError("Use https:// for a remote endpoint so your key isn't sent in the clear", "config");
+}
+
 /** A fresh, isolated ModelRuntime: no auth.json, no models.json, no network catalog refresh. */
 export async function createRuntime(options: RuntimeOptions): Promise<ModelRuntime> {
 	const runtime = await bareRuntime();
@@ -110,6 +129,7 @@ export async function createRuntime(options: RuntimeOptions): Promise<ModelRunti
 		return runtime;
 	}
 	if (provider.kind === "custom") {
+		checkEndpointUrl(provider.baseUrl);
 		const models = [...provider.models];
 		for (const id of options.modelIds ?? []) {
 			if (!models.some((m) => m.id === id))
@@ -202,6 +222,7 @@ export async function listModels(provider: ProviderConfig, apiKey?: string): Pro
 		const runtime = await createRuntime({ provider });
 		return runtime.getModels(provider.id).map(modelInfo);
 	}
+	checkEndpointUrl(provider.baseUrl);
 	const url = `${provider.baseUrl.replace(/\/+$/, "")}/models`;
 	let response: Response;
 	try {
