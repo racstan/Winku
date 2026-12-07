@@ -18,6 +18,7 @@
 		mustache = "none",
 		animate = false,
 		reduceMotion = false,
+		shift = null,
 	}: {
 		mouth: MouthId;
 		nose: NoseId;
@@ -30,6 +31,8 @@
 		mustache?: MustacheId;
 		animate?: boolean;
 		reduceMotion?: boolean;
+		/** A small side shift (eye-size units) and tilt (deg) of the mouth: a thoughtful purse. */
+		shift?: [number, number] | null;
 	} = $props();
 
 	const uid = $props.id();
@@ -85,6 +88,8 @@
 		style:left="{width / 2 - mw / 2}px"
 		style:top="{mTop}px"
 		style:--c={colour}
+		style:translate={shift && !reduceMotion ? `${shift[0] * eyeSize}px 0` : undefined}
+		style:rotate={shift && !reduceMotion ? `${shift[1]}deg` : undefined}
 		aria-hidden="true"
 	>
 		<defs>
@@ -122,6 +127,9 @@
 		pointer-events: none;
 	}
 	.mouth {
+		transition:
+			translate 360ms ease,
+			rotate 360ms ease;
 		filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--c) 70%, transparent));
 	}
 	.lips {

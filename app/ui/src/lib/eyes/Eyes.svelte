@@ -15,6 +15,7 @@
 	import type { Motion } from "./motion.ts";
 	import { glanceFrames, holdIfSmall, saccadeFrames } from "./gaze.ts";
 	import { lookFor, type EyeState } from "./look.ts";
+	import { type Gesture, lifeState, nextGap, PROFILES, pickNot, pickVariant, TRANSITIONS, type TransitionKind } from "./life.ts";
 
 	interface Props {
 		expression: EyeState;
@@ -63,9 +64,11 @@
 		face?: boolean;
 		/** The skin tone of the face behind the eyes (`null` = the default dark face); when not given, the page's own. */
 		skin?: string | null;
+		/** A tool step is running: thinking looks busier (life.ts). */
+		working?: boolean;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0, mouth, nose, mustache, skin, face = true }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0, mouth, nose, mustache, skin, face = true, working = false }: Props = $props();
 
 	const uid = $props.id();
 	const rawLook = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
@@ -340,6 +343,132 @@
 		wasDrawing = drawing;
 	});
 
+
+	// ── life (life.ts) ──
+	// While Winku thinks, works, listens, speaks or draws, the face keeps doing small things on
+	// uneven timers: wandering gaze, squints, blinks, a sway, brows and mouth. Each is a one-off
+	// animation of translate, scale, rotate or opacity (compositor only); the glow also breathes
+	// slowly. A gesture never repeats twice in a row. Off with reduced motion, hidden or asleep
+	// (`animate`), or the "life" switch. The eyes keep their colour.
+	const lifeKind = $derived(lifeState(expression, working));
+	const lifeOn = $derived(animate && !reduceMotion && (motion?.life.on ?? true) && lifeKind !== null);
+	let browLift = $state(0);
+	let mouthShift: [number, number] | null = $state(null);
+	let lastGesture: Gesture | undefined;
+	$effect(() => {
+		const kind = lifeKind;
+		const el = glancer;
+		if (!lifeOn || !kind || !el) return;
+		const prof = PROFILES[kind];
+		const k = motion?.life.intensity ?? 1;
+		const speed = motion?.life.speed ?? 1;
+		const freq = motion?.life.frequency ?? 1;
+		const unit = eyeSize;
+		const breaths = blinkers.filter(Boolean).map((b) => {
+			const low = 1 - (1 - prof.breath.low) * Math.min(k, 1.5);
+			return b.animate([{ opacity: 1 }, { opacity: low }, { opacity: 1 }], { id: "breath", duration: prof.breath.ms / speed, iterations: Number.POSITIVE_INFINITY, easing: "ease-in-out" });
+		});
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		let reset: ReturnType<typeof setTimeout> | undefined;
+		let mouthReset: ReturnType<typeof setTimeout> | undefined;
+		const sign = () => (Math.random() < 0.5 ? -1 : 1);
+		const hop = (to: [number, number], hold: number, dur: number) =>
+			el.animate(
+				[
+					{ translate: "0 0", offset: 0, easing: "cubic-bezier(0.1, 0.7, 0.3, 1)" },
+					{ translate: `${to[0] * unit}px ${to[1] * unit}px`, offset: 90 / dur },
+					{ translate: `${to[0] * unit}px ${to[1] * unit}px`, offset: (90 + hold) / dur, easing: "ease-in-out" },
+					{ translate: "0 0", offset: 1 },
+				],
+				{ duration: dur },
+			);
+		const play: Record<Gesture, () => void> = {
+			wander: () => hop([sign() * (0.05 + Math.random() * 0.1) * k, (Math.random() - 0.6) * 0.1 * k], 500 + Math.random() * 900, 1400 + Math.random() * 600),
+			"glance-up": () => hop([sign() * 0.06 * k, -0.1 * k], 700 + Math.random() * 600, 1500),
+			peek: () => hop([sign() * (0.08 + Math.random() * 0.06) * k, 0.02 * k], 150, 520),
+			squint: () => {
+				for (const b of blinkers) b?.animate([{ scale: "1 1" }, { scale: "1.03 0.62", offset: 0.25 }, { scale: "1.03 0.62", offset: 0.75 }, { scale: "1 1" }], { duration: 850, easing: "ease-in-out" });
+			},
+			blink: () => blink("full"),
+			sway: () => {
+				const a = (1.6 + Math.random() * 1.4) * sign() * k;
+				el.animate([{ rotate: "0deg" }, { rotate: `${a}deg`, offset: 0.5 }, { rotate: "0deg" }], { duration: 2000 + Math.random() * 900, easing: "ease-in-out" });
+			},
+			nod: () => {
+				const d = 0.05 * k * unit;
+				el.animate([{ translate: "0 0" }, { translate: `0 ${d}px`, offset: 0.3 }, { translate: `0 ${-d * 0.3}px`, offset: 0.6 }, { translate: "0 0" }], { duration: 440, easing: "ease-in-out" });
+			},
+			lean: () => {
+				const s = 1 + 0.05 * k;
+				el.animate([{ scale: "1 1", translate: "0 0" }, { scale: `${s} ${s}`, translate: `0 ${-0.02 * k * unit}px`, offset: 0.4 }, { scale: `${s} ${s}`, offset: 0.7 }, { scale: "1 1", translate: "0 0" }], { duration: 1100, easing: "ease-in-out" });
+			},
+			brow: () => {
+				browLift = -3.2 * k * (Math.random() < 0.25 ? -0.6 : 1);
+				clearTimeout(reset);
+				reset = setTimeout(() => (browLift = 0), 650 + Math.random() * 500);
+			},
+			mouth: () => {
+				mouthShift = [sign() * 0.18 * k, sign() * 5 * k];
+				clearTimeout(mouthReset);
+				mouthReset = setTimeout(() => (mouthShift = null), 800 + Math.random() * 800);
+			},
+		};
+		const tick = () => {
+			const g = pickNot(prof.gestures, lastGesture, Math.random());
+			lastGesture = g;
+			play[g]();
+			timer = setTimeout(tick, nextGap(prof, Math.random(), Math.random(), speed, freq));
+		};
+		timer = setTimeout(tick, nextGap(prof, Math.random(), Math.random(), speed, freq) * 0.6);
+		return () => {
+			clearTimeout(timer);
+			clearTimeout(reset);
+			clearTimeout(mouthReset);
+			for (const b of breaths) b.cancel();
+			browLift = 0;
+			mouthShift = null;
+		};
+	});
+
+	// A change of look plays one of a few ways (never the same twice in a row) on the whole face.
+	let prevExpression: EyeState | null = null;
+	let lastTransition: TransitionKind | undefined;
+	$effect(() => {
+		const next = expression;
+		untrack(() => {
+			const from = prevExpression;
+			prevExpression = next;
+			const el = glancer;
+			if (!from || from === next || !el || reduceMotion || !(motion?.transition.on ?? true)) return;
+			if (from === "sleeping" || next === "sleeping" || next === "hover" || from === "hover" || strain || next === "overloaded") return;
+			const kind = pickVariant(TRANSITIONS, lastTransition, Math.random());
+			lastTransition = kind;
+			const k = motion?.transition.intensity ?? 1;
+			const u = eyeSize;
+			const side = (Math.random() < 0.5 ? -1 : 1) * k;
+			switch (kind) {
+				case "hop":
+					el.animate([{ translate: "0 0" }, { translate: `0 ${-0.1 * k * u}px`, offset: 0.4 }, { translate: "0 0" }], { duration: 420, easing: "cubic-bezier(0.3, 0.7, 0.4, 1)" });
+					break;
+				case "tilt":
+					el.animate([{ rotate: "0deg" }, { rotate: `${5 * side}deg`, offset: 0.35 }, { rotate: `${-2 * side}deg`, offset: 0.7 }, { rotate: "0deg" }], { duration: 520, easing: "ease-in-out" });
+					break;
+				case "blink":
+					blink("full");
+					break;
+				case "lookaway":
+					el.animate([{ translate: "0 0" }, { translate: `${0.1 * side * u}px ${-0.03 * u}px`, offset: 0.3 }, { translate: `${0.1 * side * u}px ${-0.03 * u}px`, offset: 0.55 }, { translate: "0 0" }], { duration: 460, easing: "ease-in-out" });
+					break;
+				case "squash":
+					el.animate([{ scale: "1 1" }, { scale: `${1 + 0.1 * k} ${1 - 0.12 * k}`, offset: 0.3 }, { scale: `${1 - 0.04 * k} ${1 + 0.06 * k}`, offset: 0.65 }, { scale: "1 1" }], { duration: 440, easing: "ease-out" });
+					break;
+				case "sweep":
+					el.animate([{ translate: `${0.12 * side * u}px 0`, scale: "0.96 0.96" }, { translate: "0 0", scale: "1 1" }], { duration: 380, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" });
+					break;
+			}
+		});
+	});
+
 	// ── one-off animations ──
 	let blinkers: HTMLElement[] = $state([]);
 	let glancer: HTMLElement | undefined = $state();
@@ -487,7 +616,35 @@
 		);
 	}
 
+	/** An idle micro-life: a small head tilt, a thoughtful look up and a brow. */
+	export function tilt() {
+		if (reduceMotion || !glancer) return;
+		const d = (Math.random() < 0.5 ? -1 : 1) * 6 * microK;
+		glancer.animate([{ rotate: "0deg", translate: "0 0" }, { rotate: `${d}deg`, translate: `0 ${-0.04 * eyeSize}px`, offset: 0.3 }, { rotate: `${d}deg`, translate: `0 ${-0.04 * eyeSize}px`, offset: 0.7 }, { rotate: "0deg", translate: "0 0" }], { duration: 1500, easing: "ease-in-out" });
+		browLift = -3 * microK;
+		setTimeout(() => (browLift = 0), 900);
+	}
+
+	/** Looks one way, the other, and back, with a blink at the end sometimes. */
+	export function lookAround() {
+		if (reduceMotion || !glancer) return;
+		const s = Math.random() < 0.5 ? -1 : 1;
+		const a = 0.14 * eyeSize * glanceK;
+		glancer.animate([{ translate: "0 0" }, { translate: `${s * a}px 0`, offset: 0.18 }, { translate: `${s * a}px 0`, offset: 0.4 }, { translate: `${-s * a}px 0`, offset: 0.55 }, { translate: `${-s * a}px 0`, offset: 0.78 }, { translate: "0 0" }], { duration: 1900, easing: "cubic-bezier(0.3, 0.7, 0.3, 1)" });
+		if (Math.random() < 0.5) setTimeout(() => blink("full"), 1950);
+	}
+
+	// A glance that also looks a little up or down, or flicks back with a second look.
+	function lookAroundShort() {
+		if (reduceMotion || !glancer) return;
+		const s = Math.random() < 0.5 ? -1 : 1;
+		const a = 0.15 * eyeSize * glanceK;
+		const dy = (Math.random() - 0.5) * 0.16 * eyeSize * glanceK;
+		glancer.animate([{ translate: "0 0" }, { translate: `${s * a}px ${dy}px`, offset: 0.2 }, { translate: `${s * a}px ${dy}px`, offset: 0.5 }, { translate: `${s * a * 0.4}px ${dy * 0.3}px`, offset: 0.6 }, { translate: `${s * a * 0.4}px ${dy * 0.3}px`, offset: 0.8 }, { translate: "0 0" }], { duration: 1300, easing: "ease-in-out" });
+	}
+
 	export function glance() {
+		if (Math.random() < 0.35) return lookAroundShort();
 		const dx = (Math.random() < 0.5 ? -1 : 1) * eyeSize * 0.16 * glanceK;
 		const dy = eyeSize * (Math.random() * 0.1 - 0.05) * glanceK;
 		if (saccadeOn && !reduceMotion) {
@@ -658,7 +815,7 @@
 									<g transform={side === 1 ? "translate(108 0) scale(-1 1)" : undefined}>
 										<g
 											class="brow-pose"
-											style:transform="translateY({brow.dy}px) rotate({brow.angle}deg)"
+											style:transform="translateY({brow.dy + browLift}px) rotate({brow.angle}deg)"
 											style:transform-origin="54px 6px"
 										>
 											<path d={brow.d} fill={browInk} opacity="0.9" />
@@ -671,7 +828,7 @@
 				{/each}
 			</div>
 			{#if mouthKind !== "none" || noseKind !== "none"}
-				<Mouth mouth={mouthKind} nose={noseKind} {expression} colour={look.colour} {eyeSize} {width} mustache={mustache ?? faceState.mustache} {animate} {reduceMotion} />
+				<Mouth mouth={mouthKind} nose={noseKind} {expression} colour={look.colour} {eyeSize} {width} mustache={mustache ?? faceState.mustache} {animate} {reduceMotion} shift={mouthShift} />
 			{/if}
 		</div>
 	</div>

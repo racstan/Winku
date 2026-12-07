@@ -191,21 +191,29 @@ export function loopField(kind: DotLoop, ax: number, ay: number, t: number, f: F
 			let b = 0;
 			for (let k = 0; k < 3; k++) {
 				const r = (t * 46 + k * 34) % 102;
-				b = Math.max(b, ring(d, r + 14, 4) * (1 - r / 102));
+				// The ring's thickness wobbles a little round its length, so it is not a perfect circle.
+				b = Math.max(b, ring(d, r + 14, 3.2 + 2.4 * noise(ax / 18 + k * 3 + t * 0.8, ay / 18 - t * 0.5)) * (1 - r / 102));
 			}
 			return clamp(b * (0.35 + 0.65 * f.level) * falloff(ax, f));
 		}
 		// Thinking it over: specks drift away from the eyes along the bar, appearing and fading
 		// like thoughts.
 		case "thinking": {
-			const n = noise(ax / 16 - t * 1.1, ay / 10 + t * 0.25);
-			return clamp(smooth(0.55, 0.82, n) * falloff(ax, f) * grain(ax, ay));
+			// Two layers of drifting noise (a slow broad one and a quicker fine one), and now and
+			// then a single dot twinkles like an idea.
+			const n = 0.78 * noise(ax / 16 - t * 1.1, ay / 10 + t * 0.25) + 0.22 * noise(ax / 6 + t * 0.7, ay / 6 - t * 0.5);
+			const cell = hash(Math.round(ax / PITCH), Math.round(ay / PITCH));
+			const phase = (cell * 7 + t * 0.9) % 1;
+			const twinkle = cell > 0.82 && phase < 0.1 ? (1 - phase / 0.1) * 0.8 : 0;
+			return clamp(Math.max(smooth(0.55, 0.82, n), twinkle) * falloff(ax, f) * grain(ax, ay));
 		}
 		// Talking: columns of dots rise and fall like a voice meter.
 		case "speaking": {
 			const col = Math.round(ax / PITCH);
 			const swing = (0.5 + 0.5 * Math.sin(t * 9 + col * 0.7)) * (0.55 + 0.45 * Math.sin(t * 5.3 + col * 1.9));
-			const reach = f.half * 0.85 * swing;
+			// Words: the meter swells and eases back in phrases, with a breath between them.
+			const phrase = 0.35 + 0.65 * smooth(-0.35, 0.45, Math.sin(t * 2.1) + 0.5 * Math.sin(t * 4.7 + 1));
+			const reach = f.half * 0.85 * swing * phrase;
 			// A quiet column is dark, not a dot on the centre line.
 			return reach >= PITCH / 2 && Math.abs(ay) <= reach ? clamp(0.75 * falloff(ax, f) ** 1.6) : 0;
 		}

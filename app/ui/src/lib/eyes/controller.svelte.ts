@@ -11,6 +11,7 @@ import type { Mood } from "../../../../../engine/src/protocol.ts";
 import { defaultMotion, type Motion, type Tune } from "./motion.ts";
 import { Pressure, STEAM_AT } from "./pressure.ts";
 import { BIG_SACCADE, blinkGap, blinkKind, distance, gazeToward, type Vec } from "./gaze.ts";
+import { pickVariant } from "./life.ts";
 import { afterReply, type EyeState, HeartsGate, isTired, type MoodLook, moodLook, shakeLook } from "./look.ts";
 
 export type Activity = "idle" | "listening" | "thinking" | "speaking" | "drawing" | "error";
@@ -41,6 +42,10 @@ interface EyeHandle {
 	mop?(): void;
 	/** A quick blink with a shake of the head, shaking off a big build-up. */
 	shakeOff?(): void;
+	/** A small head tilt with a thoughtful look, for the idle micro-life. */
+	tilt?(): void;
+	/** Looks left, right and back, for the idle micro-life. */
+	lookAround?(): void;
 	/** A hop: `strength` 0…1 (a proud bounce after a long run). */
 	perk?(strength: number, calm?: boolean): void;
 }
@@ -89,7 +94,7 @@ const MOOD_MS: Record<MoodLook, number> = {
 };
 
 /** Idle micro-emotions, about once a minute: a curious tilt, a tiny squint or a double blink. */
-const MICRO = ["curious", "squint", "double"] as const;
+const MICRO = ["curious", "squint", "double", "tilt", "lookaround"] as const;
 const MICRO_MS = { curious: 1300, squint: 900 };
 /** How long the eyes keep looking at the caret, in ms. */
 const CARET_GLANCE_MS = 2500;
@@ -136,6 +141,8 @@ export class EyeController {
 	sleeping = $state(false);
 	barVisible = $state(false);
 	reduceMotion = $state(false);
+	/** A tool step is running in the current run (thinking looks busier). */
+	working = $state(false);
 	/** Gaze offset in eye-size units while glancing at the caret. */
 	gaze: [number, number] = $state([0, 0]);
 
@@ -232,6 +239,7 @@ export class EyeController {
 	#mopTimer: ReturnType<typeof setTimeout> | undefined;
 	#longRunTimer: ReturnType<typeof setTimeout> | undefined;
 	#steps = 0;
+	#lastMicro: (typeof MICRO)[number] | undefined;
 	#runStart: number | null = null;
 	#determinedShown = false;
 	#asks = 0;
@@ -457,6 +465,7 @@ export class EyeController {
 	/** A tool step started in the agent's run: a long run shows the determined look once. */
 	step() {
 		this.#steps++;
+		this.working = true;
 		if (this.#steps >= LONG_RUN_STEPS) this.#determined();
 	}
 
@@ -469,6 +478,7 @@ export class EyeController {
 			this.#steps = 0;
 			this.#runStart = null;
 			this.#determinedShown = false;
+			this.working = false;
 			return;
 		}
 		this.#runStart ??= Date.now();
@@ -664,9 +674,15 @@ export class EyeController {
 	}
 
 	/** One small face now: a curious tilt, a squint or a double blink. */
-	playMicro(pick: (typeof MICRO)[number] = MICRO[Math.floor(Math.random() * MICRO.length)] ?? "double") {
+	playMicro(pick: (typeof MICRO)[number] = pickVariant(MICRO, this.#lastMicro, Math.random())) {
+		this.#lastMicro = pick;
 		if (pick === "double") {
 			this.#handle?.doubleBlink();
+			return;
+		}
+		if (pick === "tilt" || pick === "lookaround") {
+			if (pick === "tilt") this.#handle?.tilt?.();
+			else this.#handle?.lookAround?.();
 			return;
 		}
 		this.microScale = this.#motion.micro.intensity;

@@ -293,6 +293,7 @@
 			eyeSize={d.eye}
 			spacing={d.spacing}
 			animate={app.eyes.animate}
+			working={app.eyes.working}
 			reduceMotion={app.eyes.reduceMotion}
 			{follow}
 			gaze={app.eyes.gaze}
@@ -434,6 +435,43 @@
 		transition:
 			scale 160ms ease-out,
 			translate 160ms ease-out;
+	}
+	/* Opening: a small crouch (anticipation) then a stretch and settle as the bar grows; closing,
+	   the eyes squeeze in and spring back. Compositor-only (scale), and none under reduced motion
+	   (theme.css). */
+	.open .eyes :global(.glancer) {
+		animation: bar-open 480ms cubic-bezier(0.3, 0.7, 0.4, 1);
+	}
+	.head:not(.open) .eyes :global(.glancer) {
+		animation: bar-close 380ms cubic-bezier(0.3, 0.7, 0.4, 1);
+	}
+	@keyframes bar-open {
+		0% {
+			scale: 1 1;
+		}
+		22% {
+			scale: 1.07 0.88;
+		}
+		55% {
+			scale: 0.97 1.08;
+		}
+		100% {
+			scale: 1 1;
+		}
+	}
+	@keyframes bar-close {
+		0% {
+			scale: 1 1;
+		}
+		30% {
+			scale: 0.94 1.06;
+		}
+		65% {
+			scale: 1.03 0.96;
+		}
+		100% {
+			scale: 1 1;
+		}
 	}
 	.arrived .eyes :global(.glancer) {
 		animation: settle 620ms cubic-bezier(0.3, 0.6, 0.4, 1);

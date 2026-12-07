@@ -105,6 +105,7 @@
 	@keyframes float-in {
 		from {
 			scale: 0.85;
+			translate: 0 5px;
 			opacity: 0;
 		}
 	}
