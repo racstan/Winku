@@ -34,6 +34,7 @@ import { shouldSpeak, speakable } from "../lib/speech.ts";
 import type { Layout } from "../lib/shell.ts";
 import { isWebLink, type KeyPress, placeVisual, replaceInTranscript, type ReplyVisual, type VisualHandlers, winkuKey } from "./visuals.ts";
 import { AUTO_FOLD_MS, bubbleLinger, collapseAfter, DEFAULT_LAYOUT, mayCollapse, type Dims, type Drawn, dimsFor, STRIP, shapesFor, sideFor, stageSize, stripFor } from "./stage.ts";
+import { addReasoning, foldReasoning, type ReasoningState } from "./reasoning.ts";
 
 export interface LiveTool {
 	toolCallId: string;
@@ -42,7 +43,7 @@ export interface LiveTool {
 	ok: boolean | null;
 }
 
-export interface Reply {
+export interface Reply extends ReasoningState {
 	id: string;
 	kind: "prompt" | "action";
 	/** The action's name, for action replies; the task's name, for scheduled runs. */
@@ -814,8 +815,14 @@ export class MainState {
 				this.busy = true;
 				this.eyes.setActivity("thinking");
 				break;
+			case "thinking_delta":
+				if (reply?.id === message.id) addReasoning(reply, message.delta);
+				break;
 			case "text_delta":
-				if (reply?.id === message.id) reply.text += message.delta;
+				if (reply?.id === message.id) {
+					reply.text += message.delta;
+					foldReasoning(reply);
+				}
 				this.eyes.setActivity("speaking");
 				break;
 			case "say":
@@ -837,6 +844,7 @@ export class MainState {
 				}
 				if (reply && reply.id !== message.id) break;
 				reply?.tools.push({ toolCallId: message.toolCallId, name: message.name, summary: message.summary, ok: null });
+				if (reply) foldReasoning(reply);
 				this.eyes.step();
 				this.eyes.setActivity("thinking");
 				break;

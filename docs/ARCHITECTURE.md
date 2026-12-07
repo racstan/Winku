@@ -28,6 +28,7 @@ Defined in [`engine/src/protocol.ts`](../engine/src/protocol.ts), which is the s
 - A `prompt` while a reply runs steers it (pi `streamingBehavior: "steer"`, `steeringMode: "all"`), and its Result is `{ steered: true }`. pi delivers it when the current step ends (the tool calls have returned, or the streamed text finished). When its user message starts, the running reply gets `reply_end` (its text so far, not aborted) and the steered prompt's id carries the rest of the run. `abort` drops steers not yet delivered; every pending id gets `reply_end` with `aborted: true`.
 - The engine strips `<mood:…>` tags from streamed text and reports the mood on `reply_end`.
 - A prompt with `speak` (`"brief"`, `"enough"` or `"full"`, from `settings.voice.say`) gets a reply that starts with `<say>…</say>`, written for listening (the instructions are in the system prompt; `speak="…"` on the now line asks for it). The engine sends each closed block as a `say` event and keeps it out of `text_delta` and `reply_end.text`; a reply with nothing written ends with its last block as the text. Without `speak`, `<say>` is left alone. The transcript drops the blocks the same way (`say.ts`).
+- Reasoning streams as `thinking_delta` events (never spoken, never in `text_delta`, `reply_end.text` or the transcript); the bar shows it faintly under "Thinking" (SPEC "Reply bubble").
 - Errors carry an `errorKind` (`auth`, `network`, `model`, `config`, `engine`) so the eyes can pick the error state and the UI can offer the right fix.
 
 ## Shell ↔ UI contract
@@ -500,6 +501,8 @@ app/ui/src/
 ```
 
 ## Testing and CI
+
+Trying the app by hand (the mock's `?demo=` replies, `demo-shots`, `WINKU_FAUX_SCRIPT`, `WINKU_DEBUG`): [TESTING.md](TESTING.md).
 
 - Engine: `bun test` against pi-ai's scripted test model (`winku-faux`), no keys or network. Pure modules (mood stripper, prompt builder, memory index, note parsing, recall ranking, tidy plans) get unit tests. Recall runs through the engine with a fake embedder that answers `embed` Requests (hashed bag of words), and tidy with a scripted JSON reply. Everything also runs against the compiled binary in CI. Computer use is tested against a fake agent-desktop (`test/fake-agent-desktop.ts`, run with bun): arguments, stdin, targeting, Winku's windows refused, skeleton fallback, error advice, the permission gate, abort.
 - Computer use end to end (CI `windows-build`, under a minute): `WINKU_AGENT_DESKTOP_BIN=… bun run test/desktop-e2e.ts` in `engine` drives the real agent-desktop through the tool code: launches Notepad, observes it, sets text, observes again, types, observes again, checks that abort stops a wait, and prints CLI and MCP latencies (`LATENCY {…}` in the log).

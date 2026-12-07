@@ -244,6 +244,10 @@ export class Replies {
 				const active = this.active;
 				const delta = event.assistantMessageEvent;
 				if (active && (delta.type === "toolcall_start" || delta.type === "toolcall_delta")) return this.drawing(active, delta);
+				if (active && delta.type === "thinking_delta") {
+					if (delta.delta) this.emit({ type: "thinking_delta", id: active.id, delta: delta.delta });
+					return;
+				}
 				if (!active?.stripper || delta.type !== "text_delta") return;
 				if (!active.say) return this.show(active, delta.delta);
 				const out = active.say.push(delta.delta);

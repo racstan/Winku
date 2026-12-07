@@ -56,6 +56,8 @@ pub struct Engine {
     next_id: AtomicU64,
     shutting_down: AtomicBool,
     smoke: Smoke,
+    /// WINKU_FAUX_SCRIPT: the scripted model's options (devmode.rs). The app runs normally on it.
+    faux: Option<Value>,
     /// Whether a prompt, action or permission ask is open (scheduled runs wait for idle).
     pub activity: crate::scheduler::Activity,
 }
@@ -85,6 +87,7 @@ impl Engine {
             next_id: AtomicU64::new(1),
             shutting_down: AtomicBool::new(false),
             smoke: Smoke::from_env(),
+            faux: crate::devmode::faux_options_from_env(),
             activity: crate::scheduler::Activity::default(),
         }
     }
@@ -117,6 +120,7 @@ impl Engine {
                 .and_then(|_| running.stdin.flush())
                 .map_err(|e| format!("engine write failed: {e}"))?;
         }
+        crate::eventlog::record("out", message);
         self.activity.outgoing(message);
         Ok(())
     }
@@ -215,6 +219,12 @@ pub fn configure(app: &AppHandle) -> bool {
         return engine.send(&smoke_configure(app)).is_ok();
     }
     let store = app.state::<settings::Store>();
+    if let Some(faux) = &engine.faux {
+        let base = store.get().configure_command(&store.data_dir, None, None);
+        return engine
+            .send(&crate::devmode::faux_configure(base, &store.data_dir, faux))
+            .is_ok();
+    }
     let key = match secrets::read(secrets::Account::ApiKey) {
         Ok(key) => {
             KEY_READ_REPORTED.store(false, Ordering::SeqCst);
@@ -390,6 +400,7 @@ fn read_loop(app: AppHandle, stdout: std::process::ChildStdout, started: Instant
         if smoke.enabled {
             println!("{line}");
         }
+        crate::eventlog::record("in", &record);
         engine.activity.incoming(&record);
         match route(&record) {
             Route::Result(id) => {
