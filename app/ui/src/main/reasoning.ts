@@ -26,7 +26,8 @@ export function foldReasoning(reply: ReasoningState): void {
 	if (reply.reasoningLive) reply.reasoningLive = false;
 }
 
-/** The folded line: the reasoning on one line, whitespace squeezed. */
+/** The folded line: the newest paragraph on one line, whitespace squeezed. */
 export function oneLine(reasoning: string): string {
-	return reasoning.replace(/\s+/g, " ").trim();
+	const paragraphs = reasoning.split(/\n\s*\n/).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean);
+	return paragraphs[paragraphs.length - 1] ?? "";
 }

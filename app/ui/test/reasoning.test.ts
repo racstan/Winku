@@ -28,6 +28,8 @@ test("only the newest part of a very long think is kept", () => {
 	expect(reply.reasoning?.endsWith("tail")).toBe(true);
 });
 
-test("the folded line is one line", () => {
-	expect(oneLine("  Let me\n\nthink   about it.\n")).toBe("Let me think about it.");
+test("the folded line is the newest paragraph on one line", () => {
+	expect(oneLine("  Let me\n\nthink   about it.\n")).toBe("think about it.");
+	expect(oneLine("one\ntwo")).toBe("one two");
+	expect(oneLine("")).toBe("");
 });

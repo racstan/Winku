@@ -10,6 +10,9 @@
 //   ?long=1        transcript with long paths, unbroken text, code and a table
 //   ?many=1        forty extra archived conversations
 //   ?empty=1       no History entries
+//   ?demo=thinking|tools|reply|long   opens the bar and sends a prompt by itself, then plays a
+//                  scripted reply with real timing (reasoning, tool steps, streamed text);
+//                  add &noauto to wait for your own first send instead
 //   ?tasks=1       three scheduled tasks, and a scheduled run and a notice in the transcript
 import type { Command, ExtensionInfo, HistoryEntry, MemoryOverview, MemoryPreview, ModelInfo, ProviderInfo, TaskInfo, ThinkingLevel, TranscriptItem } from "../../../../engine/src/protocol.ts";
 import { appearanceOf, customColourOf, eyeColourOf, themeOf } from "./appearance.ts";
@@ -130,6 +133,48 @@ function clipToShapes({ side = 0, shapes }: { side?: number; shapes: Shape[] }, 
 	stage.style.clipPath = `path(nonzero, "${shapes.map(rect).join(" ")}")`;
 }
 
+
+/** Reasoning prose for the demos and the normal mock replies, one paragraph per burst. */
+const THOUGHTS = [
+	"The question is how to take a screenshot of just part of the screen on Windows. The quickest route is the Snipping Tool shortcut, Windows plus Shift plus S, which dims the screen and lets them drag a rectangle.",
+	"I should check whether they want the file saved or only copied. By default the capture goes to the clipboard and a small notification offers to open it, so pasting into Paint or a chat window works at once.",
+	"There is also the Print Screen key, which grabs everything, and Alt plus Print Screen for the active window. Those are worth a short mention but they are not what was asked, so the answer should stay short.",
+	"Before answering it may be worth looking at what is actually on disk, because the folder they mentioned could already hold older captures. Listing it first costs very little and avoids guessing at names.",
+	"If a file is missing I should say so plainly instead of inventing its contents. A failed read is useful information: it tells me the path is wrong, and I can ask or try the neighbouring folder.",
+	"Tone: friendly, one short paragraph, bold only the shortcut itself. No headings, no list. They asked a quick question and expect a quick answer they can act on without scrolling.",
+	"Let me double check the shortcut once more. Win, Shift, S opens the overlay in Windows ten and eleven. On older builds it needs the Snip and Sketch app, but that is rare enough to leave out.",
+	"One more consideration is accessibility: the shortcut works with the keyboard alone, and the overlay can also be started from the Start menu. I will keep the focus on the keyboard route, since that is what they use.",
+];
+
+const DEMO_ANSWER = "Here is what I found. Three of the four steps worked, and the last one failed because the notes file was missing, so I worked from the folder listing instead.\n\n## What is in the folder\n\n- **12 PNG files**, about 4.1 MB in total\n- **2 older captures** from last month that you can probably delete\n- No `notes.txt`, which is why the read failed\n\n## What I would do next\n\n1. Convert the PNGs to WebP at quality 82; text stays sharp at about a third of the size.\n2. Move the two old captures to the Recycle Bin.\n3. Keep the originals for a week in case something looks off.\n\n```powershell\nGet-ChildItem *.png | ForEach-Object { cwebp -q 82 $_ -o ($_.BaseName + '.webp') }\n```\n\nSay the word and I will run the conversion; nothing has been changed yet.";
+
+type DemoBeat =
+	| { think: number }
+	| { tool: string; summary: string; ms: number; ok: boolean; failed?: string }
+	| { text: string; msPerWord: number };
+
+const DEMOS: Record<string, DemoBeat[]> = {
+	thinking: [{ think: 7000 }, { text: REPLY, msPerWord: 45 }],
+	tools: [
+		{ think: 2500 },
+		{ tool: "ls", summary: "C:\\Users\\Sam\\Pictures\\Screenshots", ms: 1400, ok: true },
+		{ think: 2000 },
+		{ tool: "powershell", summary: "Get-ChildItem *.png | Measure-Object Length -Sum", ms: 1900, ok: true },
+		{ think: 1800 },
+		{ tool: "read", summary: "C:\\Users\\Sam\\Pictures\\notes.txt", ms: 1100, ok: false, failed: "File not found: C:\\Users\\Sam\\Pictures\\notes.txt" },
+		{ think: 1600 },
+		{ text: DEMO_ANSWER, msPerWord: 40 },
+	],
+	reply: [{ think: 2200 }, { text: DEMO_ANSWER, msPerWord: 55 }],
+	long: [{ think: 30_000 }, { text: REPLY, msPerWord: 45 }],
+};
+
+/** A small repeatable "random" so demo timing is the same every run. */
+function lcg(seed: number) {
+	let x = seed >>> 0;
+	return () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+}
+
 export function createMockShell(): ShellImpl {
 	const handlers = new Map<string, Set<Handler>>();
 	const emit = (event: string, payload: unknown) => {
@@ -195,11 +240,38 @@ export function createMockShell(): ShellImpl {
 		emit("engine", { type: "context", tokens: Math.round(ctx * 200_000), contextWindow: 200_000, percent: ctx * 100 });
 	};
 
+	let demoPlayed = false;
+	// ?demo=...: open the bar and send a prompt, as a person would, once the page is up.
+	const demoName = params.get("demo");
+	if (demoName && DEMOS[demoName] && !params.has("noauto")) {
+		let tries = 0;
+		const timer = setInterval(() => {
+			if (++tries > 100) return clearInterval(timer);
+			const open = document.querySelector<HTMLElement>('button[aria-label="Open Winku"]');
+			const box = document.querySelector<HTMLTextAreaElement | HTMLInputElement>('[aria-label="Message"]');
+			if (open && !box) open.click();
+			if (!box) return;
+			clearInterval(timer);
+			// A moment for the bar to settle and the engine to say ready.
+			setTimeout(() => {
+				box.focus();
+				box.value = "How do I take a screenshot of part of the screen?";
+				box.dispatchEvent(new Event("input", { bubbles: true }));
+				box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true }));
+			}, 1200);
+		}, 200);
+	}
 	const stream = (id: string, speak: boolean) => {
 		timers.forEach(clearTimeout);
 		timers = [];
 		streaming = id;
 		emit("engine", { type: "thinking", id });
+		// A little reasoning first, as a real model with thinking on would send.
+		const thought = THOUGHTS[(id.length + (params.get("thinking") ?? "").length) % THOUGHTS.length].split(/(?<= )/);
+		for (let i = 0, at = 150; i < 6; i++, at += 110) {
+			const chunk = thought.slice(i * 4, i * 4 + 4).join("");
+			timers.push(setTimeout(() => emit("engine", { type: "thinking_delta", id, delta: chunk }), at));
+		}
 		const words = REPLY.split(/(?<= )/);
 		let t = 900;
 		// Like the engine for a spoken reply: the <say> block comes first, then the written part.
@@ -220,9 +292,67 @@ export function createMockShell(): ShellImpl {
 		);
 	};
 
+
+	/** ?demo=...: a scripted reply with realistic timing (see DEMOS). */
+	const playDemo = (id: string, name: string) => {
+		timers.forEach(clearTimeout);
+		timers = [];
+		streaming = id;
+		const rand = lcg(name.length * 7919);
+		const at = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
+		let t = 0;
+		let paragraph = 0;
+		let toolNo = 0;
+		emit("engine", { type: "thinking", id });
+		for (const beat of DEMOS[name] ?? DEMOS.thinking) {
+			if ("think" in beat) {
+				const end = t + beat.think;
+				let words = THOUGHTS[paragraph++ % THOUGHTS.length].split(/(?<= )/);
+				let w = 0;
+				while (t < end) {
+					let delta = "";
+					for (let k = 1 + Math.floor(rand() * 3); k > 0; k--) {
+						if (w >= words.length) {
+							words = THOUGHTS[paragraph++ % THOUGHTS.length].split(/(?<= )/);
+							w = 0;
+							delta += "\n\n";
+						}
+						delta += words[w++];
+					}
+					at(t, () => emit("engine", { type: "thinking_delta", id, delta }));
+					t += 60 + rand() * 90;
+				}
+			} else if ("tool" in beat) {
+				const toolCallId = `demo-tool-${toolNo++}`;
+				const start = t;
+				at(start, () => emit("engine", { type: "tool_start", id, toolCallId, name: beat.tool, summary: beat.summary }));
+				t += beat.ms;
+				at(t, () => {
+					emit("engine", { type: "tool_end", id, toolCallId, ok: beat.ok, summary: beat.failed ?? beat.summary });
+					emit("engine", { type: "thinking", id });
+				});
+				t += 150;
+			} else {
+				for (const word of beat.text.split(/(?<=[ \n])/)) {
+					at(t, () => emit("engine", { type: "text_delta", id, delta: word }));
+					t += beat.msPerWord;
+				}
+				const text = beat.text;
+				at(t + 100, () => {
+					streaming = null;
+					emit("engine", { type: "reply_end", id, text, aborted: false, mood: "happy" });
+				});
+			}
+		}
+	};
+
 	const handleSend = (message: Command) => {
 		if (message.type === "prompt") {
-			if (/\bremember\b/i.test(message.text)) memoryReply(message.id);
+			const demo = params.get("demo");
+			if (demo && DEMOS[demo] && !demoPlayed) {
+				demoPlayed = true;
+				playDemo(message.id, demo);
+			} else if (/\bremember\b/i.test(message.text)) memoryReply(message.id);
 			else if (/\bclean up\b/i.test(message.text)) askReply(message.id);
 			else if (/\bchart\b/i.test(message.text)) drawReply(message.id);
 			else stream(message.id, Boolean(message.speak));

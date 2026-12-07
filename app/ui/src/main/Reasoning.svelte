@@ -8,11 +8,11 @@
 	let open = $state(false);
 	let box = $state<HTMLElement>();
 
-	// Follow the newest text while thinking, and keep an open box at its end as it grows. No
+	// Follow the newest text while thinking, while it grows. An opened box starts at the top. No
 	// smooth scrolling, so reduced-motion needs nothing more.
 	$effect(() => {
 		text;
-		if (box && (live || open)) box.scrollTop = box.scrollHeight;
+		if (box && live) box.scrollTop = box.scrollHeight;
 	});
 </script>
 

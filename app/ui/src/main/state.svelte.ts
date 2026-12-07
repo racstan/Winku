@@ -815,8 +815,14 @@ export class MainState {
 				this.busy = true;
 				this.eyes.setActivity("thinking");
 				break;
+			case "thinking_delta":
+				if (reply?.id === message.id) addReasoning(reply, message.delta);
+				break;
 			case "text_delta":
-				if (reply?.id === message.id) reply.text += message.delta;
+				if (reply?.id === message.id) {
+					reply.text += message.delta;
+					foldReasoning(reply);
+				}
 				this.eyes.setActivity("speaking");
 				break;
 			case "say":
@@ -838,6 +844,7 @@ export class MainState {
 				}
 				if (reply && reply.id !== message.id) break;
 				reply?.tools.push({ toolCallId: message.toolCallId, name: message.name, summary: message.summary, ok: null });
+				if (reply) foldReasoning(reply);
 				this.eyes.step();
 				this.eyes.setActivity("thinking");
 				break;
