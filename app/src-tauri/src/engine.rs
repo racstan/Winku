@@ -192,6 +192,9 @@ impl Default for Engine {
     }
 }
 
+/// Whether the unreadable-key error has been shown since the last successful read.
+static KEY_READ_REPORTED: AtomicBool = AtomicBool::new(false);
+
 /// Sends `configure` built from settings and the stored key. Does nothing (and returns false)
 /// while there is no provider or main model yet: the UI shows its Connect form.
 pub fn configure(app: &AppHandle) -> bool {
@@ -200,7 +203,24 @@ pub fn configure(app: &AppHandle) -> bool {
         return engine.send(&smoke_configure(app)).is_ok();
     }
     let store = app.state::<settings::Store>();
-    let key = secrets::get(secrets::Account::ApiKey);
+    let key = match secrets::read(secrets::Account::ApiKey) {
+        Ok(key) => {
+            KEY_READ_REPORTED.store(false, Ordering::SeqCst);
+            key
+        }
+        Err(e) => {
+            eprintln!("winku: couldn't read the key: {e}");
+            // Once per run of failures, so a settings change doesn't repeat it.
+            if !KEY_READ_REPORTED.swap(true, Ordering::SeqCst) {
+                let _ = app.emit_to(
+                    "main",
+                    ENGINE_EVENT,
+                    &json!({ "type": "error", "errorKind": "engine", "message": format!("Winku couldn't read your key from the credential store: {e}") }),
+                );
+            }
+            None
+        }
+    };
     let settings = store.get();
     // Only the chosen provider's key goes to the engine.
     let search_key =
