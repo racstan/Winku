@@ -86,6 +86,7 @@ impl History {
         if text.is_empty() {
             return;
         }
+        let text = crate::clipboard::cap_text(text);
         self.entries.retain(|e| e.text != text);
         self.entries.push_front(Entry { text, at });
         self.entries.truncate(CAP);
@@ -200,6 +201,15 @@ mod tests {
 
     fn texts(h: &History) -> Vec<String> {
         h.entries.iter().map(|e| e.text.clone()).collect()
+    }
+
+    #[test]
+    fn a_huge_copy_is_stored_capped() {
+        let mut h = History::default();
+        h.observe(1, text(&"a".repeat(crate::clipboard::MAX_TEXT_CHARS + 10)), Instant::now());
+        let stored = &h.get(0).unwrap().text;
+        assert!(stored.ends_with("characters in all)"));
+        assert!(stored.len() < crate::clipboard::MAX_TEXT_CHARS + 100);
     }
 
     #[test]
