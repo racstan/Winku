@@ -33,13 +33,13 @@ function localPath(src: string): string | undefined {
 	// Network (UNC) and device paths are never read: it would send the user's credentials to a remote host.
 	if (/^[\\/]{2}/.test(src)) return undefined; // \\host\share, //host/share, \\?\, \\.\ (or protocol-relative)
 	if (/^file:\/\//i.test(src)) {
-		let path: string;
 		try {
-			path = fileURLToPath(src);
+			const url = new URL(src);
+			if ((url.hostname && url.hostname !== "localhost") || /^[\\/]{2}/.test(url.pathname) || /^\/[\\/]/.test(url.pathname)) return undefined;
+			return fileURLToPath(url);
 		} catch {
 			return undefined;
 		}
-		return /^[\\/]{2}/.test(path) ? undefined : path;
 	}
 	if (/^[a-z]:[\\/]/i.test(src)) return src; // Windows drive path
 	if (src.startsWith("/") && isAbsolute(src)) return src;
