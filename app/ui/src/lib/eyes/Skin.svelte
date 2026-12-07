@@ -1,16 +1,17 @@
 <script lang="ts">
 	// The face (SPEC §4, Appearance > Skin): the chosen skin tone, or the default dark face when none,
-	// filling the pill behind the eyes, mouth and nose and leaving a thin rim of the pill round it.
-	// It never follows the theme, so the face looks the same on every theme. Drawn inside the eye pair box
+	// filling the whole pill behind the eyes, mouth and nose, so none of the theme's pill or rim shows
+	// on the face. It never follows the theme, so the face looks the same on every theme. Drawn inside the eye pair box
 	// (Eyes.svelte), centred on it like the pill is, so it sits at the eyes' corner in the open bar
 	// too; the bar itself, its text and the bubbles keep the theme. No animation.
 	import { faceInk } from "../appearance.ts";
 
 	let { tone, eyeSize, width, height }: { tone: string | null; eyeSize: number; width: number; height: number } = $props();
 
-	// The pill is about 4.6 × 2.8 eye sizes (stage.ts SIZES); the face leaves a rim of ~0.14.
-	const w = $derived(eyeSize * 4.6 - eyeSize * 0.3);
-	const h = $derived(eyeSize * 2.8 - eyeSize * 0.28);
+	// The pill is 4.6-4.67 × 2.8 eye sizes (stage.ts SIZES); the face covers all of it, rim included
+	// (a hair wider than the widest, so no theme shows at the sides; the pill clips the rest).
+	const w = $derived(eyeSize * 4.7);
+	const h = $derived(eyeSize * 2.8);
 	const ink = $derived(faceInk(tone));
 </script>
 
