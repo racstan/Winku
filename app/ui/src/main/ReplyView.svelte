@@ -112,7 +112,7 @@
 
 	{#each reply.saved ?? [] as saved (saved.saveId)}
 		<p class="note">
-			{saved.undone ? "Removed from memory" : "Saved to memory"}: {saved.title}
+			{saved.what === "skill" ? (saved.undone ? "Removed" : "Winku learned") : saved.undone ? "Removed from memory" : "Saved to memory"}: {saved.title}
 			{#if !saved.undone}
 				<button type="button" class="link" onclick={() => app.undoMemory(saved.saveId)}>Undo</button>
 			{/if}

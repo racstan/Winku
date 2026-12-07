@@ -18,14 +18,16 @@ import { type ActionSetup, Actions, type OneOffAction } from "./action.ts";
 import { FAUX_PROVIDER, type FauxOptions } from "./faux.ts";
 import { CORE_FILES, type CoreKind, coreBody, coreForPrompt, coreFromBody, ensureStarterFiles, MemoryStore, memoryTools } from "./memory.ts";
 import { buildSystemPrompt, memoryBlock, type PromptInputs } from "./prompt.ts";
-import type { Command, ConfigureCommand, Event, MemoryCore, MemoryLink, MemoryOverview, MemoryPreview, ModelChoice, ModelRole, ThinkingLevel, VoiceProfileInfo } from "./protocol.ts";
+import { LoopGuard } from "./loopguard.ts";
+import { type SkillSave, SkillStore, skillTools } from "./skills.ts";
+import type { Command, ConfigureCommand, Event, MemoryCore, MemoryLink, MemoryOverview, MemoryPreview, ModelChoice, ModelRole, SkillInfo, ThinkingLevel, VoiceProfileInfo } from "./protocol.ts";
 import { type Embed, formatRecalled, RecallIndex } from "./recall.ts";
 import { installCutOffDrop, Replies, THINK_CAP_MS } from "./reply.ts";
 import type { ShellRequests } from "./requests.ts";
 import { setExtensionsDataDir } from "./extensions.ts";
 import { capContextWindow, clampThinking, createRuntime, errorOf, modelInfo, providerId, resolveModel, thinkingLevels } from "./runtime.ts";
 import { NOTICE_TYPE, Thread } from "./thread.ts";
-import { IDLE_DELAY_MS, Tidy, type TidyModel, type TidyReason } from "./tidy.ts";
+import { IDLE_DELAY_MS, type ReviewReason, Tidy, type TidyModel, type TidyReason } from "./tidy.ts";
 import { cliRunner, findAgentDesktop } from "./tools/desktop/cli.ts";
 import { installImageDrop } from "./tools/images.ts";
 import { defaultWebDeps, runSearch, type SearchResult, type SearchSetup } from "./tools/web.ts";
@@ -41,9 +43,19 @@ export type EngineConfig = ConfigureCommand & { faux?: FauxOptions };
 const LIVE_FIELDS = ["id", "type", "askBeforeRunning", "alwaysAllow", "searchApiKey", "search", "memoryRecall", "memoryTidy"] as const;
 
 /** The memory tools, active in every thread. */
-const MEMORY_TOOLS = ["memory_save", "memory_read", "memory_search", "voice_propose"];
+const MEMORY_TOOLS = ["memory_save", "memory_read", "memory_search", "voice_propose", "skill_read", "skill_save"];
 
 type PromptCommand = Extract<Command, { type: "prompt" }>;
+
+/** This many tool steps since the last review start one. */
+export const REVIEW_STEPS = 8;
+
+/** The user's message says the last answer was wrong ("no, that's wrong", "not like that", "I said…"). */
+export function looksLikeCorrection(text: string): boolean {
+	const t = text.trim().toLowerCase();
+	if (!t || t.length > 600) return false;
+	return /^(no[,.!]|no$|no (that|it|not|don'?t|i |wrong|stop)|nope\b|wrong\b|that'?s (wrong|not (right|what|correct|how))|that is (wrong|not (right|what|correct|how))|not like that|not (what|how) i|i said\b|i meant\b|i asked (for|you)|don'?t do that|stop doing|incorrect\b|you (didn'?t|shouldn'?t|should have|forgot)|why did you)/.test(t);
+}
 
 /** Vectors arrive as base64 of little-endian f32 (protocol.ts `embed`). */
 function decodeVector(b64: unknown): Float32Array {
@@ -101,8 +113,13 @@ export class Engine {
 	private reloadPending = false;
 	private quick: ModelChoice | undefined;
 	private memory: MemoryStore | undefined;
+	private skills: SkillStore | undefined;
 	private recall: RecallIndex | undefined;
 	private tidy: Tidy | undefined;
+	/** Loop guards for tool calls, and what the review looks at. */
+	private readonly guard = new LoopGuard();
+	/** The user's last message corrected the assistant: review once its reply settles. */
+	private correctionPending = false;
 	/** Starts a tidy after a quiet spell (IDLE_DELAY_MS, or faux.tidyIdleMs in tests). */
 	private idleTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Counts aborts, so a prompt still searching memory knows Esc came. */
@@ -129,12 +146,47 @@ export class Engine {
 				this.emitContext();
 				this.flushTools();
 				void this.flushReload();
+				this.maybeReview();
 				this.armIdleTidy();
 			},
 			(ok) => {
 				if (ok) void this.refreezePrompt();
 			},
 		);
+	}
+
+	/** After a reply settles: review it for skills and memory when it had many steps, a mistake, or a correction. */
+	private maybeReview(): void {
+		if (!this.tidyOn || !this.tidy || !this.session || this.replies.busy) return;
+		const signals = this.guard.signals;
+		let reason: ReviewReason | undefined;
+		if (this.correctionPending) reason = "correction";
+		else if (signals.fired || signals.stopped || (signals.failed > 0 && signals.recovered)) reason = "failure";
+		else if (signals.steps >= REVIEW_STEPS) reason = "steps";
+		if (!reason) return;
+		this.correctionPending = false;
+		this.guard.take();
+		void this.runReview(reason);
+	}
+
+	/** Review the thread and report what it learned (skills and memory, each with Undo). Never rejects. */
+	private async runReview(reason: ReviewReason): Promise<void> {
+		const tidy = this.tidy;
+		const skills = this.skills;
+		if (!tidy || !skills) return;
+		const thread = this.thread;
+		const replyId = this.replies.lastId;
+		try {
+			const result = await tidy.review({ sessionId: thread.sessionId, entries: () => thread.entries() }, reason, () => this.tidyModel(), () => skills);
+			for (const save of result.skills) this.skillSaved(save, replyId);
+			for (const save of result.memory) this.emit({ type: "memory_saved", ...(replyId ? { id: replyId } : {}), saveId: save.saveId, title: save.title });
+			if (result.memory.length) {
+				this.emit({ type: "memory_changed", reason: "tidy" });
+				if (this.recallOn) this.recall?.warm();
+			}
+		} catch (error) {
+			process.stderr.write(`review failed: ${errorOf(error).message}\n`);
+		}
 	}
 
 	/** The configured provider's id, once configured. */
@@ -167,12 +219,18 @@ export class Engine {
 			goals: coreForPrompt("goals", memory.core("goals")),
 			recap: coreForPrompt("recap", memory.core("recap")),
 			noteTopics: memory.topics(),
+			skills: this.requireSkills().list().map((s) => ({ name: s.name, description: s.description })),
 		};
 	}
 
 	private requireMemory(): MemoryStore {
 		if (!this.memory) throw new Error("Engine is not configured");
 		return this.memory;
+	}
+
+	private requireSkills(): SkillStore {
+		if (!this.skills) throw new Error("Engine is not configured");
+		return this.skills;
 	}
 
 	private requireVoice(): VoiceProfiles {
@@ -214,6 +272,9 @@ export class Engine {
 	 */
 	async prompt(command: PromptCommand): Promise<boolean> {
 		this.disarmIdleTidy();
+		if (!this.replies.busy) this.guard.newReply();
+		if (!command.scheduled && looksLikeCorrection(command.text) && this.thread.entries().some((e) => e.type === "message" && (e.message as { role: string }).role === "assistant"))
+			this.correctionPending = true;
 		let recalled = "";
 		if (this.recallOn && this.recall && this.memory?.topics().length) {
 			const generation = this.aborts;
@@ -375,11 +436,13 @@ export class Engine {
 			this.thread = new Thread(config.dataDir);
 			const memory = new MemoryStore(config.dataDir);
 			this.memory = memory;
+			const skills = new SkillStore(config.dataDir);
+			this.skills = skills;
 			this.recall?.close();
 			this.recall = new RecallIndex(memory, RecallIndex.pathFor(config.dataDir), this.embed);
 			this.tidy = new Tidy(config.dataDir, () => memory);
 			this.voice = new VoiceProfiles(config.dataDir);
-			this.thread.undoneSaves = () => memory.undone();
+			this.thread.undoneSaves = () => new Set([...memory.undone(), ...skills.undone()]);
 			this.systemPrompt = this.threadPrompt();
 		}
 		await this.openSession(clampThinking(model, config.main.thinking));
@@ -429,6 +492,9 @@ export class Engine {
 		installCutOffDrop(session);
 		this.session = session;
 		this.replies.thinkCapMs = (faux ? this.config.faux?.thinkCapMs : undefined) ?? THINK_CAP_MS;
+		this.replies.onEnded = ({ stopped }) => {
+			if (stopped) this.guard.signals.stopped = true;
+		};
 		this.unsubscribe = this.replies.attach(session);
 		// Set the loadout explicitly: a thread from before step 6 recorded only the memory tools.
 		this.toolsPending = true;
@@ -506,6 +572,19 @@ export class Engine {
 				ask: (params, signal) => this.requests.request("permission", params as never, { signal, timeoutMs: PERMISSION_TIMEOUT_MS }),
 			}),
 		);
+		const skills = skillTools(
+			() => this.requireSkills(),
+			() => this.thread.sessionId,
+			(save) => this.skillSaved(save),
+		).map((tool) =>
+			gated(tool, {
+				policy: () => this.policy,
+				home: homedir(),
+				replyId: () => this.replies.activeId,
+				scheduled: () => !!this.replies.activeScheduled,
+				ask: (params, signal) => this.requests.request("permission", params as never, { signal, timeoutMs: PERMISSION_TIMEOUT_MS }),
+			}),
+		);
 		const voice = voiceTools(
 			() => this.requireVoice(),
 			(proposal) => {
@@ -513,7 +592,7 @@ export class Engine {
 				this.emit({ type: "voice_proposal", ...(id ? { id } : {}), ...proposal });
 			},
 		);
-		return [...this.agentToolList, ...memory, ...voice];
+		return [...this.agentToolList, ...memory, ...skills, ...voice].map((tool) => this.guard.wrap(tool));
 	}
 
 	/**
@@ -527,8 +606,48 @@ export class Engine {
 		this.emit({ type: "notice", text, at: Date.now() });
 	}
 
+	/** A skill was written (skill_save, or the review): the bar shows it with Undo. */
+	private skillSaved(save: SkillSave, replyId = this.replies.activeId): void {
+		this.emit({ type: "memory_saved", ...(replyId ? { id: replyId } : {}), saveId: save.saveId, title: save.title, what: "skill" });
+		this.emit({ type: "memory_changed", reason: "skills" });
+	}
+
+	skillsList(): SkillInfo[] {
+		this.requireSession();
+		return this.requireSkills().list({ archived: true });
+	}
+
+	skillGet(name: string): { text: string; builtin: boolean } {
+		this.requireSession();
+		const skills = this.requireSkills();
+		const text = skills.read(name);
+		if (text === undefined) throw new Error(`No skill named "${name}"`);
+		return { text, builtin: skills.isBuiltinOnly(name) };
+	}
+
+	skillSet(name: string, text: string): void {
+		this.requireSession();
+		this.requireSkills().setText(name, text);
+		this.emit({ type: "memory_changed", reason: "skills" });
+	}
+
+	skillArchive(name: string, archived: boolean): void {
+		this.requireSession();
+		const skills = this.requireSkills();
+		if (archived) skills.archive(name);
+		else skills.unarchive(name);
+		this.emit({ type: "memory_changed", reason: "skills" });
+	}
+
 	undoMemory(saveId: string): void {
 		this.requireSession();
+		const skills = this.requireSkills();
+		if (skills.owns(saveId)) {
+			skills.undo(saveId);
+			this.emit({ type: "memory_undone", saveId });
+			this.emit({ type: "memory_changed", reason: "skills" });
+			return;
+		}
 		this.requireMemory().undo(saveId, this.thread.sessionId);
 		this.emit({ type: "memory_undone", saveId });
 		this.emit({ type: "memory_changed", reason: "undo" });

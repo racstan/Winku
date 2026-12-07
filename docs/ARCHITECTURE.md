@@ -56,6 +56,7 @@ Defined in [`engine/src/protocol.ts`](../engine/src/protocol.ts), which is the s
 | `open_external` | `{ url }` → `()`; http(s) only, opens the default browser | 2 |
 | `hotkeys_status` | `()` → `{ failed: { name, binding, error }[] }`: bindings that didn't register | 2 |
 | `hotkeys_altgr` | `()` → `{ altGr: boolean \| null, keys: string[], conflicts: string[], suggestion }`: whether `Ctrl+Alt` is AltGr in the current layout and which bindings it breaks | 2 |
+| `skills_list` / `skill_get` / `skill_set` / `skill_archive` | Settings > Memory > Skills (engine commands, see SPEC §9 "Skills"): list → `SkillInfo[]`; get → `{ text, builtin }`; set replaces a skill's SKILL.md; archive `{ name, archived }`. A skill save by the model or the review arrives as `memory_saved` with `what: "skill"`, and Undo is `memory_undo`. Engine code: `engine/src/skills.ts`, `loopguard.ts`, the review in `tidy.ts` | 5 |
 | `open_data_path` | `{ what: "about_me" \| "memory" \| "voice" }` → `()`: opens the file or folder (see "Memory and voice profiles") | 5 |
 | `now_line` | `()` → `NowLine` captured when the bar was summoned | 6 |
 | `screenshot` | `()` → `ImageAttachment` of the window that was active before the bar | 6 |
@@ -214,7 +215,9 @@ engine\actions.jsonl        one line per replace/show action, for History
 engine\memory-undo.jsonl    one line per memory save (files before/after) and per undo, so Undo works after a restart
 engine\memory-index.sqlite  the recall index: notes, an FTS5 table and their vectors; rebuilt from memory\ whenever it is missing or stale
 engine\memory-tidy.json     tidy state: the last tidy, and how far each thread has been read
-engine\memory-tidy.jsonl    one line per tidy pass and what it changed
+engine\memory-tidy.jsonl    one line per tidy pass and what it changed (and per review: reason review:steps | failure | correction)
+engine\skill-undo.jsonl     one line per skill save (text before/after) and per undo
+skills\<name>\SKILL.md     the user's skills (procedural memory); skills\.archive\ holds archived ones. Built-ins live in the engine (engine/src/skills-builtin)
 extensions\                 provider extensions (ADR 0004): package.json, bun.lock and node_modules\, written by the engine running as Bun
 models\bge-small-en-v1.5\   the memory search model (model_quantized.onnx, vocab.txt)
 visuals\<id>.html           one file per visual, the page exactly as the model wrote it (id: 16 hex characters)

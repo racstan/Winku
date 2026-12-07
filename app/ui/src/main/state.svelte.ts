@@ -59,7 +59,7 @@ export interface Reply extends ReasoningState {
 	/** What the user asked, shown above the reply when scrolling back. */
 	ask?: { text: string; images: number; spoken: boolean };
 	error?: { kind: ErrorKind | "action" | "voice"; message: string };
-	saved?: { saveId: string; title: string; undone: boolean }[];
+	saved?: { saveId: string; title: string; undone: boolean; what?: "skill" }[];
 	proposals?: VoiceProposal[];
 	permissions?: PermissionAsk[];
 	/** Visuals the model drew into the reply with `show`, in the order it drew them. */
@@ -944,7 +944,7 @@ export class MainState {
 				break;
 			case "memory_saved":
 				this.eyes.noted();
-				if (reply) reply.saved = [...(reply.saved ?? []), { saveId: message.saveId, title: message.title, undone: false }];
+				if (reply) reply.saved = [...(reply.saved ?? []), { saveId: message.saveId, title: message.title, undone: false, ...(message.what ? { what: message.what } : {}) }];
 				break;
 			case "request":
 				if (message.method === "permission") {

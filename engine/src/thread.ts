@@ -369,6 +369,9 @@ export function toolSummary(name: string, args: unknown): string {
 			return clip(str("title")) || name;
 		case "memory_read":
 			return clip(str("topic")) || name;
+		case "skill_read":
+		case "skill_save":
+			return clip(str("name")) || name;
 		case "voice_propose":
 			return clip(str("profile")) || name;
 		case "schedule_task":
@@ -440,7 +443,7 @@ export function transcriptItems(entries: SessionEntry[], undoneSaves: ReadonlySe
 					ok: null,
 					at,
 				};
-				if (block.name === "memory_save") {
+				if (block.name === "memory_save" || block.name === "skill_save") {
 					saves.set(block.id, item);
 					continue;
 				}
@@ -462,6 +465,7 @@ export function transcriptItems(entries: SessionEntry[], undoneSaves: ReadonlySe
 						saveId: details.saveId,
 						title: typeof details.title === "string" ? details.title : "",
 						undone: undoneSaves.has(details.saveId),
+						...(save.name === "skill_save" ? { what: "skill" as const } : {}),
 						at: save.at,
 					});
 					continue;

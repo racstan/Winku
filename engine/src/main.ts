@@ -75,6 +75,16 @@ async function handle(message: Command): Promise<unknown> {
 		case "memory_undo":
 			engine.undoMemory(message.saveId);
 			return undefined;
+		case "skills_list":
+			return engine.skillsList();
+		case "skill_get":
+			return engine.skillGet(message.name);
+		case "skill_set":
+			engine.skillSet(message.name, message.text);
+			return undefined;
+		case "skill_archive":
+			engine.skillArchive(message.name, message.archived);
+			return undefined;
 		case "memory_forget_all":
 			return { removed: engine.forgetMemory() };
 		case "memory_overview":

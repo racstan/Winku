@@ -5,7 +5,7 @@ import { RequestAborted } from "../requests.ts";
 import { resolveFromHome } from "./paths.ts";
 
 export const DECLINED = "The user declined to run this.";
-export const GATED_TOOLS = new Set(["memory_save", "write", "edit", "powershell", "bash", "open", "watch", "desktop_act", "desktop_press", "desktop_window", "clipboard_write", "clipboard_edit"]);
+export const GATED_TOOLS = new Set(["memory_save", "skill_save", "write", "edit", "powershell", "bash", "open", "watch", "desktop_act", "desktop_press", "desktop_window", "clipboard_write", "clipboard_edit"]);
 
 /** In a scheduled run nobody is at the keyboard: these ask even when "Ask before running" is off. */
 export const ASK_IN_SCHEDULED_RUN = new Set(["desktop_act", "desktop_press", "desktop_window"]);
@@ -112,6 +112,8 @@ export function describeCall(tool: string, args: Record<string, unknown>, home: 
 			return { summary: `Edit the clipboard: ${oneLine(str("oldText"), 70)} → ${oneLine(str("newText"), 70)}`, allowKey: tool, coverable: true };
 		case "memory_save":
 			return { summary: `Remember: ${oneLine(str("title"))}`, allowKey: tool, coverable: true };
+		case "skill_save":
+			return { summary: `Learn how to do: ${oneLine(str("name"))}`, allowKey: tool, coverable: true };
 		default:
 			return { summary: tool, allowKey: tool, coverable: true };
 	}

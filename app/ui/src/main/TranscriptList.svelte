@@ -50,7 +50,7 @@
 			</details>
 		{:else if item.kind === "memory_saved"}
 			<p class="note">
-				{item.undone ? "Removed from memory" : "Saved to memory"}: {item.title}
+				{item.what === "skill" ? (item.undone ? "Removed" : "Winku learned") : item.undone ? "Removed from memory" : "Saved to memory"}: {item.title}
 				{#if !item.undone && app}
 					<button type="button" class="link" onclick={() => app.undoMemory(item.saveId)}>Undo</button>
 				{/if}

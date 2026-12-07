@@ -143,7 +143,7 @@ export type TranscriptItem =
 	/** A visual the model drew with show (SPEC §3): its page is visuals\<visualId>.html in the data folder. */
 	| { kind: "visual"; id: string; visualId: string; title: string; at: number }
 	| { kind: "compaction"; id: string; summary: string; at: number }
-	| { kind: "memory_saved"; id: string; saveId: string; title: string; undone: boolean; at: number }
+	| { kind: "memory_saved"; id: string; saveId: string; title: string; undone: boolean; /** A skill, not a memory. */ what?: "skill"; at: number }
 	| { kind: "error"; id: string; errorKind: ErrorKind; message: string; at: number }
 	/** A scheduled-task notice (missed wakeup, watch ended, job stopped): one line, also seen by the model. */
 	| { kind: "notice"; id: string; text: string; at: number };
@@ -306,6 +306,15 @@ export interface ConfigureCommand {
 export type MemoryCore = "profile" | "goals" | "recap";
 
 /** Settings > Memory and voice: what memory holds. Profile, goals and recap are without their heading. */
+/** One skill (skills.ts): Settings > Memory lists them. */
+export interface SkillInfo {
+	name: string;
+	description: string;
+	/** Ships with the app: read-only. */
+	builtin: boolean;
+	archived: boolean;
+}
+
 export interface MemoryOverview {
 	profile: string;
 	goals: string;
@@ -453,6 +462,14 @@ export type Command =
 	| { type: "memory_core_set"; id?: string; which: MemoryCore; text: string }
 	/** Delete one note from its topic file (Settings). Emits memory_changed. */
 	| { type: "memory_note_delete"; id?: string; topic: string; noteId: string }
+	/** Result data: SkillInfo[], built-in and the user's, then the archived ones. */
+	| { type: "skills_list"; id: string }
+	/** Result data: { text: string; builtin: boolean }, the skill's whole SKILL.md. */
+	| { type: "skill_get"; id: string; name: string }
+	/** Replace a skill's whole text (Settings). It must keep the name in its frontmatter. Emits memory_changed. */
+	| { type: "skill_set"; id: string; name: string; text: string }
+	/** Archive a skill (moves it to skills\.archive, never deletes), or bring it back. Emits memory_changed. */
+	| { type: "skill_archive"; id: string; name: string; archived: boolean }
 	/** Tidy now (Settings): the current thread since its last tidy. Result data: { changed: boolean }. */
 	| { type: "memory_tidy"; id?: string }
 	/** Accept writes voice\<profile>.md with the proposed content; Dismiss drops it. Result data: { written: boolean }. */
@@ -524,10 +541,10 @@ export type Event =
 	| { type: "action_delta"; id: string; delta: string }
 	| { type: "action_end"; id: string; text: string; output: "replace" | "show"; aborted: boolean }
 	/** The model saved a memory (memory_save tool) during reply `id`. */
-	| { type: "memory_saved"; id?: string; saveId: string; title: string }
+	| { type: "memory_saved"; id?: string; saveId: string; title: string; /** A skill (skill_save or the review), not a memory. */ what?: "skill" }
 	| { type: "memory_undone"; saveId: string }
 	/** Memory files changed outside a reply (tidy, Settings, undo, forget): Settings refreshes. */
-	| { type: "memory_changed"; reason: "tidy" | "edit" | "undo" | "forget" }
+	| { type: "memory_changed"; reason: "tidy" | "edit" | "undo" | "forget" | "skills" }
 	/** Tidy started or finished (Settings shows it). */
 	| { type: "memory_tidy"; state: "running" | "done" | "failed"; changed?: boolean; message?: string }
 	/** The model proposed a change to a voice profile (voice_propose tool). `current` is the file as it is now ("" if new). */

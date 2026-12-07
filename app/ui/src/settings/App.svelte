@@ -8,6 +8,7 @@
 		MemoryCore,
 		MemoryLink,
 		MemoryOverview,
+		SkillInfo,
 		MemoryPreview,
 		ModelInfo,
 		ProviderInfo,
@@ -721,6 +722,7 @@
 		if (!overview) return;
 		if (notesView === "map") await loadLinks();
 		memory = overview;
+		void loadSkills();
 		tidying = overview.tidying;
 		for (const which of ["profile", "goals", "recap"] as const) {
 			if (editingCore !== which && coreTimers[which] === undefined) cores[which] = overview[which];
@@ -790,6 +792,54 @@
 	function flushCore(which: MemoryCore) {
 		editingCore = null;
 		if (coreTimers[which] !== undefined) editCore(which, cores[which], 0);
+	}
+
+	let skills = $state<SkillInfo[]>([]);
+	let skillOpen = $state<string | null>(null);
+	let skillText = $state("");
+	let skillBuiltin = $state(false);
+	let skillError = $state("");
+	let archivedShown = $state(false);
+
+	async function loadSkills() {
+		skills = await shell.call<SkillInfo[]>({ type: "skills_list" }).catch(() => skills);
+	}
+
+	async function openSkill(name: string) {
+		skillError = "";
+		if (skillOpen === name) {
+			skillOpen = null;
+			return;
+		}
+		const skill = await shell.call<{ text: string; builtin: boolean }>({ type: "skill_get", name }).catch((e) => {
+			skillError = String(e);
+			return null;
+		});
+		if (!skill) return;
+		skillText = skill.text;
+		skillBuiltin = skill.builtin;
+		skillOpen = name;
+	}
+
+	async function saveSkill() {
+		if (!skillOpen) return;
+		skillError = "";
+		const ok = await shell.call({ type: "skill_set", name: skillOpen, text: skillText }).then(
+			() => true,
+			(e) => {
+				skillError = String(e);
+				return false;
+			},
+		);
+		if (ok) skillOpen = null;
+		await loadSkills();
+	}
+
+	async function archiveSkill(name: string, archived: boolean) {
+		skillError = "";
+		await shell.call({ type: "skill_archive", name, archived }).catch((e) => (skillError = String(e)));
+		if (skillOpen === name) skillOpen = null;
+		await loadSkills();
 	}
 
 	async function deleteNote(topic: string, noteId: string) {
@@ -1664,6 +1714,50 @@
 						{/if}
 					</div>
 				{/if}
+				<div class="section-head">
+					<h3>Skills{skills.some((s) => !s.archived) ? ` (${skills.filter((s) => !s.archived).length})` : ""}</h3>
+				</div>
+				<div class="group">
+					<div class="row">
+						<div class="label"><span class="title">How Winku does things</span><span class="desc">Short guides for kinds of tasks. Winku reads one before a task like it, and adds a note when you correct it or a task took trial and error.</span></div>
+					</div>
+					{#each skills.filter((s) => !s.archived) as skill (skill.name)}
+						<div class="row">
+							<div class="label"><span class="title">{skill.name}{skill.builtin ? " · built in" : ""}</span><span class="desc">{skill.description}</span></div>
+							<div class="inline end">
+								<button type="button" class="btn" onclick={() => openSkill(skill.name)}>{skillOpen === skill.name ? "Close" : skill.builtin ? "View" : "Edit"}</button>
+								{#if !skill.builtin}
+									<button type="button" class="btn ghost" onclick={() => archiveSkill(skill.name, true)}>Archive</button>
+								{/if}
+							</div>
+						</div>
+						{#if skillOpen === skill.name}
+							<div class="row stack">
+								<textarea rows="12" aria-label="Skill {skill.name}" spellcheck="false" readonly={skillBuiltin} bind:value={skillText}></textarea>
+								{#if !skillBuiltin}
+									<div class="inline end">
+										<button type="button" class="btn" onclick={saveSkill}>Save</button>
+									</div>
+								{/if}
+							</div>
+						{/if}
+					{/each}
+					{#if skillError}<p class="status bad">{skillError}</p>{/if}
+					{#if skills.some((s) => s.archived)}
+						<div class="row">
+							<div class="label"><span class="title">Archived</span><span class="desc">Kept on disk, not shown to Winku.</span></div>
+							<button type="button" class="btn" onclick={() => (archivedShown = !archivedShown)}>{archivedShown ? "Hide" : "Show"}</button>
+						</div>
+						{#if archivedShown}
+							{#each skills.filter((s) => s.archived) as skill (skill.name)}
+								<div class="row">
+									<div class="label"><span class="title">{skill.name}</span><span class="desc">{skill.description}</span></div>
+									<button type="button" class="btn" onclick={() => archiveSkill(skill.name, false)}>Restore</button>
+								</div>
+							{/each}
+						{/if}
+					{/if}
+				</div>
 				<div class="group spaced">
 					<div class="row">
 						<div class="label"><span class="title">Memory files</span><span class="desc">{forgetResult ?? "Plain markdown. Edit them in any editor; Winku picks up the changes."}</span></div>
