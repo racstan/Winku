@@ -4,12 +4,17 @@
 	import Markdown from "../lib/Markdown.svelte";
 	import Visual from "./Visual.svelte";
 	import { replyParts } from "./visuals.ts";
+	import Reasoning from "./Reasoning.svelte";
 	import Working from "./Working.svelte";
 	import type { MainState, Reply } from "./state.svelte.ts";
 
 	let { app, reply }: { app: MainState; reply: Reply } = $props();
 
 	const asking = $derived(reply.permissions?.some((ask) => !ask.decided) ?? false);
+	/** "Thinking" with its timer: nothing written yet, nothing asked, no tool running or visual drawing. */
+	const showWorking = $derived(
+		!reply.text && !reply.done && !reply.error && !asking && !reply.drawing && !reply.tools.some((tool) => tool.ok === null),
+	);
 	const fixable = $derived(reply.error && (reply.error.kind === "auth" || reply.error.kind === "config"));
 
 	/** The finished reply as plain words, for screen readers: one announcement, not every delta. */
@@ -53,6 +58,13 @@
 		</details>
 	{/each}
 
+	{#if showWorking}
+		<Working label="Thinking" since={reply.startedAt} />
+	{/if}
+	{#if reply.reasoning}
+		<Reasoning text={reply.reasoning} live={reply.reasoningLive === true && !reply.done} />
+	{/if}
+
 	{#if reply.visuals?.length}
 		{#each replyParts(reply.text, reply.visuals) as part, i (part.kind === "visual" ? part.visual.requestId : `text-${i}`)}
 			{#if part.kind === "visual"}
@@ -66,8 +78,6 @@
 	{:else if !reply.done && !reply.error}
 		{#if asking}
 			<p class="waiting">Waiting for you</p>
-		{:else if !reply.drawing && !reply.tools.some((tool) => tool.ok === null)}
-			<Working label="Thinking" since={reply.startedAt} />
 		{/if}
 	{/if}
 
