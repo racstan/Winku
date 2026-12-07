@@ -36,3 +36,10 @@ test("a normal stop is pasted and recorded", async () => {
 	expect(events.at(-1)).toMatchObject({ type: "action_end", text: "the first half", aborted: false });
 	expect(recorded).toHaveLength(1);
 });
+
+test("the selection fence is longer than any run of quotes in the selection", async () => {
+	const { fenceSelection } = await import("../src/nowline.ts");
+	expect(fenceSelection("plain")).toBe('"""\nplain\n"""');
+	expect(fenceSelection('def f():\n    """doc"""')).toBe('""""\ndef f():\n    """doc"""\n""""');
+	expect(fenceSelection('x """"" y')).toBe('""""""\nx """"" y\n""""""');
+});

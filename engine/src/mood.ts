@@ -70,10 +70,16 @@ export class MoodStripper {
 		return out;
 	}
 
-	/** Stream finished. Drops any dangling partial tag and trailing whitespace. */
-	finish(): { text: string; mood: Mood | undefined } {
+	/**
+	 * Stream finished. Drops trailing whitespace and a started tag ("<mood:ha"); a shorter held
+	 * fragment ("<", "<m") was just text, so it is flushed: returned as `tail` (already in `text`).
+	 */
+	finish(): { text: string; mood: Mood | undefined; tail?: string } {
+		const held = this.pending.trimEnd();
 		this.pending = "";
-		return { text: this.emitted, mood: this.mood };
+		const tail = /<mood:/i.test(held) ? "" : held;
+		this.emitted += tail;
+		return { text: this.emitted, mood: this.mood, ...(tail ? { tail } : {}) };
 	}
 }
 

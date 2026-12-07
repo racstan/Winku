@@ -64,7 +64,7 @@ export class SayStripper {
 		return { shown, said: closed };
 	}
 
-	/** Stream finished. An unclosed block still counts as said; a dangling partial tag is dropped. */
+	/** Stream finished. An unclosed block still counts as said; a held fragment such as "<s" was just text and is shown. */
 	finish(): { shown: string; said: string[] } {
 		const closed: string[] = [];
 		let shown = "";
@@ -74,7 +74,7 @@ export class SayStripper {
 				closed.push(text);
 				this.said.push(text);
 			}
-		} else if (!OPEN.startsWith(this.pending.toLowerCase())) {
+		} else {
 			shown = this.release(this.pending);
 		}
 		this.pending = "";

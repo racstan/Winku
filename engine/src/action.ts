@@ -3,7 +3,7 @@
 import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { MoodStripper } from "./mood.ts";
-import { formatNow } from "./nowline.ts";
+import { fenceSelection, formatNow } from "./nowline.ts";
 import type { ActionSpec, Event, NowLine, ThinkingLevel, TranscriptItem } from "./protocol.ts";
 import { classifyError, errorOf } from "./runtime.ts";
 
@@ -75,7 +75,7 @@ export function actionUserMessage(command: OneOffAction, context: string): strin
 	const parts: string[] = [];
 	if (context) parts.push(`<thread_context>\n${context}\n</thread_context>`);
 	parts.push(`Action: ${command.action.prompt}`);
-	parts.push(`Selected text:\n"""\n${command.selection}\n"""`);
+	parts.push(`Selected text:\n${fenceSelection(command.selection)}`);
 	return `${parts.join("\n\n")}${formatNow(command.now)}`;
 }
 
@@ -137,7 +137,11 @@ export class Actions {
 				this.emit({ type: "error", id, errorKind: "model", message: CUT_OFF_ACTION });
 				return end(true);
 			}
-			stripper.finish();
+			const tail = stripper.finish().tail;
+			if (tail) {
+				text += tail;
+				this.emit({ type: "action_delta", id, delta: tail });
+			}
 			text = text.trimEnd();
 			setup.record({ id, name: action.name, selection: command.selection, text, output: action.output, at: Date.now() });
 			end(false);

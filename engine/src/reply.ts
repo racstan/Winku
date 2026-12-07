@@ -261,7 +261,12 @@ export class Replies {
 					this.show(active, out.shown);
 					active.say = undefined;
 				}
-				const mood = active.stripper?.finish().mood;
+				const finished = active.stripper?.finish();
+				if (finished?.tail) {
+					active.text += finished.tail;
+					this.emit({ type: "text_delta", id: active.id, delta: finished.tail });
+				}
+				const mood = finished?.mood;
 				if (mood) active.mood = mood;
 				active.stripper = undefined;
 				if (message.stopReason === "error") {
