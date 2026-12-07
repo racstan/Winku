@@ -460,6 +460,74 @@ fn uia_window_text(window: WindowHandle, deadline: Instant) -> Option<String> {
 // ---------------------------------------------------------------------------------------------
 // Window info and capture
 
+/// Whether `a` and `b` are mostly on the same monitor.
+pub fn same_monitor(a: WindowHandle, b: WindowHandle) -> bool {
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
+    // SAFETY: plain Win32 calls; a stale HWND gives the nearest monitor.
+    unsafe {
+        MonitorFromWindow(a.0 as HWND, MONITOR_DEFAULTTONEAREST)
+            == MonitorFromWindow(b.0 as HWND, MONITOR_DEFAULTTONEAREST)
+    }
+}
+
+/// The front window on `own`'s monitor (top-level, in z-order): what the user is looking at
+/// when they click Winku there, though keyboard focus may still be in a window on another
+/// monitor. Skips Winku's own windows and ones not really shown: hidden, minimized, cloaked
+/// (other virtual desktops, suspended Store apps), tool and no-activate windows, untitled ones.
+pub fn front_window_on_monitor_of(own: WindowHandle) -> Option<WindowHandle> {
+    use windows_sys::Win32::Foundation::BOOL;
+    use windows_sys::Win32::Foundation::LPARAM;
+    use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows_sys::Win32::Graphics::Gdi::{
+        MonitorFromWindow, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowLongW, IsWindowVisible, GWL_EXSTYLE, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW,
+    };
+
+    struct Search {
+        monitor: HMONITOR,
+        found: Option<HWND>,
+    }
+
+    unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
+        // SAFETY: `data` is the &mut Search passed to EnumWindows below, alive for the call.
+        let search = unsafe { &mut *(data as *mut Search) };
+        let window = WindowHandle(hwnd as isize);
+        // SAFETY: plain Win32 queries on a window EnumWindows just gave us.
+        let shown = unsafe {
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+            let mut cloaked = 0u32;
+            let cloak_read = DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED as u32,
+                (&mut cloaked as *mut u32).cast(),
+                std::mem::size_of::<u32>() as u32,
+            );
+            IsWindowVisible(hwnd) != 0
+                && IsIconic(hwnd) == 0
+                && ex & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) == 0
+                && !(cloak_read == 0 && cloaked != 0)
+                && MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL) == search.monitor
+        };
+        if shown && !is_own_window(window) && window_title(window).is_some() {
+            search.found = Some(hwnd);
+            return 0;
+        }
+        1
+    }
+
+    let mut search = Search {
+        // SAFETY: plain Win32 call.
+        monitor: unsafe { MonitorFromWindow(own.0 as HWND, MONITOR_DEFAULTTONEAREST) },
+        found: None,
+    };
+    // SAFETY: the callback only reads windows and writes `search`, which outlives the call.
+    unsafe { EnumWindows(Some(visit), &mut search as *mut Search as LPARAM) };
+    search.found.map(|h| WindowHandle(h as isize))
+}
+
 /// True for windows that belong to Winku itself.
 pub fn is_own_window(window: WindowHandle) -> bool {
     let mut pid = 0u32;
@@ -1628,6 +1696,43 @@ pub fn set_window_region(window: WindowHandle, rects: &[RoundRect]) {
         }
         if SetWindowRgn(window.0 as HWND, region, 1) == 0 {
             DeleteObject(region);
+        }
+    }
+}
+
+#[cfg(test)]
+mod front_window_probe {
+    use super::*;
+
+    /// Hand check: `cargo test front_window_probe -- --ignored --nocapture` prints, for each
+    /// monitor holding a titled window, the front window there.
+    #[test]
+    #[ignore]
+    fn print_front_window_per_monitor() {
+        use windows_sys::Win32::Foundation::LPARAM;
+        use windows_sys::Win32::UI::WindowsAndMessaging::EnumWindows;
+        unsafe extern "system" fn all(hwnd: HWND, data: LPARAM) -> windows_sys::Win32::Foundation::BOOL {
+            // SAFETY: `data` is the Vec below.
+            unsafe { (*(data as *mut Vec<HWND>)).push(hwnd) };
+            1
+        }
+        let mut list: Vec<HWND> = Vec::new();
+        // SAFETY: the callback only pushes to `list`.
+        unsafe { EnumWindows(Some(all), &mut list as *mut Vec<HWND> as LPARAM) };
+        let mut seen = Vec::new();
+        for hwnd in list {
+            let w = WindowHandle(hwnd as isize);
+            if window_title(w).is_none() || seen.iter().any(|&s| same_monitor(s, w)) {
+                continue;
+            }
+            seen.push(w);
+            let front = front_window_on_monitor_of(w);
+            println!(
+                "monitor of {:?} {:?} -> front {:?}",
+                process_name(w),
+                window_rect(w),
+                front.map(|f| (process_name(f), window_title(f), window_rect(f)))
+            );
         }
     }
 }

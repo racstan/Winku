@@ -539,6 +539,11 @@ impl WindowState {
     }
 }
 
+/// The pill's own window, for the OS.
+pub fn main_handle(app: &AppHandle) -> Option<crate::platform::WindowHandle> {
+    handle(&main_window(app).ok()?)
+}
+
 fn main_window(app: &AppHandle) -> Result<WebviewWindow, String> {
     app.get_webview_window(MAIN)
         .ok_or_else(|| "main window is missing".to_string())

@@ -212,6 +212,17 @@ pub fn summon_window() -> WindowHandle {
     window
 }
 
+/// Other systems: one window list for all monitors, so the window before the bar stands.
+#[cfg(not(windows))]
+pub fn same_monitor(_a: WindowHandle, _b: WindowHandle) -> bool {
+    true
+}
+
+#[cfg(not(windows))]
+pub fn front_window_on_monitor_of(_own: WindowHandle) -> Option<WindowHandle> {
+    None
+}
+
 /// `summon_copy_allowed` for a live window.
 pub fn summon_copy_is_safe(window: WindowHandle) -> bool {
     summon_copy_allowed(

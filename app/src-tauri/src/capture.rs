@@ -273,7 +273,11 @@ impl NowState {
 /// not at all in Chromium windows (`platform::uia_is_safe`). The summon hotkey notes the window
 /// with `begin_hotkey_note` instead, so this one finds it noted and leaves it.
 pub fn note_summon(app: &AppHandle) {
-    let window = platform::summon_window();
+    // The summon key noted its window a moment ago (it then opens the bar through here): keep it.
+    if app.state::<NowState>().lock().at.is_some_and(|at| at.elapsed() < DEDUPE) {
+        return;
+    }
+    let window = looked_at(platform::summon_window(), crate::window::main_handle(app));
     let skip_selection = !platform::uia_is_safe(window);
     let Some(generation) = begin_note(app, window, !skip_selection, true) else {
         return;
@@ -286,6 +290,22 @@ pub fn note_summon(app: &AppHandle) {
         let selection = platform::selection_via_uia();
         end_note(&app, generation, selection);
     });
+}
+
+/// The window the user means by "this page" when they click Winku: the foreground window, unless
+/// that is on another monitor than Winku (or is Winku): keyboard focus stays where they last
+/// typed, but they are looking at the screen Winku is on, so its front window is the one.
+fn looked_at(foreground: WindowHandle, own: Option<WindowHandle>) -> WindowHandle {
+    let Some(own) = own else {
+        return foreground;
+    };
+    let elsewhere = foreground == WindowHandle(0)
+        || platform::is_own_window(foreground)
+        || !platform::same_monitor(foreground, own);
+    if !elsewhere {
+        return foreground;
+    }
+    platform::front_window_on_monitor_of(own).unwrap_or(foreground)
 }
 
 /// Starts a new snapshot of `window`: app, title and clipboard note, the selection to follow
