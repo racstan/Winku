@@ -149,7 +149,7 @@ export function createMockShell(): ShellImpl {
 	const hex = (k: string) => (params.has(k) ? `#${params.get(k)}` : null);
 	settings = {
 		...settings,
-		appearance: appearanceOf({ hair: params.get("hair"), hairColour: hex("hairhex"), mustache: params.get("mustache"), mustacheColour: hex("mustachehex"), beard: params.get("beard"), beardColour: hex("beardhex"), lashes: params.get("lashes"), lashColour: hex("lashhex"), brows: params.get("brows"), browColour: hex("browhex") }),
+		appearance: appearanceOf({ hair: params.get("hair"), hairColour: hex("hairhex"), mustache: params.get("mustache"), mustacheColour: hex("mustachehex"), beard: params.get("beard"), beardColour: hex("beardhex"), lashes: params.get("lashes"), lashColour: hex("lashhex"), brows: params.get("brows"), browColour: hex("browhex"), mouth: params.get("mouth") ?? undefined, nose: params.get("nose") ?? undefined }),
 	};
 	// ?left puts the pill on the left half of the screen, ?low in the lower part.
 	const layout = { alignRight: !params.has("left"), above: params.has("low"), room: !params.has("noroom") };

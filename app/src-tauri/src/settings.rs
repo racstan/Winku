@@ -136,6 +136,12 @@ pub const HAIRS: [&str; 13] = [
 ];
 pub const MUSTACHES: [&str; 5] = ["none", "classic", "handlebar", "pencil", "walrus"];
 pub const BEARDS: [&str; 5] = ["none", "stubble", "goatee", "chinstrap", "full"];
+/// The mouth and nose (docs/EYES.md). Unlike the other parts the mouth is on by default, so a
+/// missing or unknown value reads as the default rather than "none".
+pub const MOUTHS: [&str; 5] = ["none", "line", "cartoon", "cat", "dot"];
+pub const NOSES: [&str; 4] = ["none", "button", "cat", "curve"];
+pub const DEFAULT_MOUTH: &str = "line";
+pub const DEFAULT_NOSE: &str = "none";
 pub const DEFAULT_HAIR_COLOUR: &str = "#5B3B2C";
 /// Seconds of nothing happening before the open bar folds (SPEC §3, auto-collapse), and the range.
 pub const DEFAULT_COLLAPSE_SECONDS: u16 = 30;
@@ -185,6 +191,10 @@ pub struct Appearance {
     /// One of `BROWS`.
     pub brows: String,
     pub brow_colour: Option<String>,
+    /// One of `MOUTHS`.
+    pub mouth: String,
+    /// One of `NOSES`.
+    pub nose: String,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -202,13 +212,15 @@ impl Default for Appearance {
             lash_colour: None,
             brows: BROWS[0].into(),
             brow_colour: None,
+            mouth: DEFAULT_MOUTH.into(),
+            nose: DEFAULT_NOSE.into(),
             extra: Extra::new(),
         }
     }
 }
 
 impl Appearance {
-    /// Unknown styles read as "none", a bad hair colour as the default and a bad part colour as
+    /// Unknown styles read as "none" (the mouth and nose: as their default), a bad hair colour as the default and a bad part colour as
     /// `None`; colours are upper-cased.
     pub fn normalize(&mut self) {
         fn style(v: &mut String, known: &[&str]) {
@@ -227,6 +239,12 @@ impl Appearance {
         style(&mut self.beard, &BEARDS);
         style(&mut self.lashes, &LASHES);
         style(&mut self.brows, &BROWS);
+        if !MOUTHS.contains(&self.mouth.as_str()) {
+            self.mouth = DEFAULT_MOUTH.into();
+        }
+        if !NOSES.contains(&self.nose.as_str()) {
+            self.nose = DEFAULT_NOSE.into();
+        }
         self.hair_colour = if is_hex_colour(&self.hair_colour) {
             self.hair_colour.to_uppercase()
         } else {
@@ -984,7 +1002,8 @@ mod tests {
                 "mustache": "none", "mustacheColour": null,
                 "beard": "none", "beardColour": null,
                 "lashes": "none", "lashColour": null,
-                "brows": "none", "browColour": null
+                "brows": "none", "browColour": null,
+                "mouth": "line", "nose": "none"
             })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
@@ -1125,6 +1144,48 @@ mod tests {
         assert_eq!(a.beard_colour, None);
         assert_eq!(a.lash_colour, None);
         assert_eq!(a.brow_colour.as_deref(), Some("#00FF00"));
+    }
+
+    #[test]
+    fn mouth_is_on_by_default_and_unknown_mouths_and_noses_read_as_the_default() {
+        let d = Appearance::default();
+        assert_eq!(
+            (d.mouth.as_str(), d.nose.as_str()),
+            (DEFAULT_MOUTH, DEFAULT_NOSE)
+        );
+        assert_eq!(DEFAULT_MOUTH, "line");
+        // An old file without them gets the default mouth.
+        let old: Settings =
+            serde_json::from_value(json!({ "appearance": { "hair": "bun" } })).unwrap();
+        assert_eq!(
+            (old.appearance.mouth.as_str(), old.appearance.nose.as_str()),
+            (DEFAULT_MOUTH, DEFAULT_NOSE)
+        );
+        for (key, known) in [("mouth", &MOUTHS[..]), ("nose", &NOSES[..])] {
+            for v in known {
+                let mut s: Settings =
+                    serde_json::from_value(json!({ "appearance": { key: v } })).unwrap();
+                s.normalize();
+                assert_eq!(
+                    serde_json::to_value(&s).unwrap()["appearance"][key],
+                    json!(v),
+                    "{key}"
+                );
+            }
+        }
+        let mut s: Settings =
+            serde_json::from_value(json!({ "appearance": { "mouth": "grin", "nose": "snoot" } }))
+                .unwrap();
+        s.normalize();
+        assert_eq!(
+            (s.appearance.mouth.as_str(), s.appearance.nose.as_str()),
+            (DEFAULT_MOUTH, DEFAULT_NOSE)
+        );
+        // Turned off stays off.
+        let mut s: Settings =
+            serde_json::from_value(json!({ "appearance": { "mouth": "none" } })).unwrap();
+        s.normalize();
+        assert_eq!(s.appearance.mouth, "none");
     }
 
     #[test]

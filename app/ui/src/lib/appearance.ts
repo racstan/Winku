@@ -172,7 +172,7 @@ export function onFace(colour: string, theme: ThemeId): string {
 	return t.light ? darkenFor(colour, t.lo) : colour;
 }
 
-// Settings > Appearance (SPEC §4): every part off by default; an unknown style reads as "none".
+// Settings > Appearance (SPEC §4): every part off by default except the mouth; an unknown style reads as "none" (the mouth and nose: as their default).
 export const LASH_IDS = ["none", "feminine", "masculine"] as const;
 export type LashId = (typeof LASH_IDS)[number];
 export const BROW_IDS = ["none", "soft", "natural", "thick", "arched"] as const;
@@ -183,11 +183,20 @@ export const MUSTACHE_IDS = ["none", "classic", "handlebar", "pencil", "walrus"]
 export type MustacheId = (typeof MUSTACHE_IDS)[number];
 export const BEARD_IDS = ["none", "stubble", "goatee", "chinstrap", "full"] as const;
 export type BeardId = (typeof BEARD_IDS)[number];
+export const MOUTH_IDS = ["none", "line", "cartoon", "cat", "dot"] as const;
+export type MouthId = (typeof MOUTH_IDS)[number];
+export const NOSE_IDS = ["none", "button", "cat", "curve"] as const;
+export type NoseId = (typeof NOSE_IDS)[number];
+/** The mouth and nose are the exception to "off by default": the face has a mouth unless turned off. */
+export const DEFAULT_MOUTH: MouthId = "line";
+export const DEFAULT_NOSE: NoseId = "none";
 export const LASH_LABELS: Record<LashId, string> = { none: "None", feminine: "Feminine", masculine: "Masculine" };
 export const BROW_LABELS: Record<BrowId, string> = { none: "None", soft: "Soft", natural: "Natural", thick: "Thick", arched: "Arched" };
 export const HAIR_LABELS: Record<HairId, string> = { none: "None", tuft: "Tuft", bangs: "Bangs", bun: "Bun", curly: "Curly", spiky: "Spiky", swept: "Swept", sidebangs: "Side bangs", bob: "Bob", long: "Long", waves: "Waves", ponytail: "Ponytail", pigtails: "Pigtails" };
 export const MUSTACHE_LABELS: Record<MustacheId, string> = { none: "None", classic: "Classic", handlebar: "Handlebar", pencil: "Pencil", walrus: "Walrus" };
 export const BEARD_LABELS: Record<BeardId, string> = { none: "None", stubble: "Stubble", goatee: "Goatee", chinstrap: "Chinstrap", full: "Full" };
+export const MOUTH_LABELS: Record<MouthId, string> = { none: "None", line: "Line", cartoon: "Cartoon", cat: "Cat", dot: "Dot" };
+export const NOSE_LABELS: Record<NoseId, string> = { none: "None", button: "Button", cat: "Cat", curve: "Curve" };
 
 const oneOf =
 	<T extends string>(ids: readonly T[]) =>
@@ -198,6 +207,9 @@ export const browsOf = oneOf(BROW_IDS);
 export const hairOf = oneOf(HAIR_IDS);
 export const mustacheOf = oneOf(MUSTACHE_IDS);
 export const beardOf = oneOf(BEARD_IDS);
+/** A missing or unknown mouth or nose reads as the default (the mouth is on by default). */
+export const mouthOf = (id: string | undefined | null): MouthId => ((MOUTH_IDS as readonly string[]).includes(id ?? "") ? (id as MouthId) : DEFAULT_MOUTH);
+export const noseOf = (id: string | undefined | null): NoseId => ((NOSE_IDS as readonly string[]).includes(id ?? "") ? (id as NoseId) : DEFAULT_NOSE);
 
 export const DEFAULT_HAIR_COLOUR = "#5B3B2C";
 
@@ -226,10 +238,13 @@ export interface Appearance {
 	lashColour: string | null;
 	brows: BrowId;
 	browColour: string | null;
+	/** Drawn in the eye colour and changing with every look (mouth.ts). */
+	mouth: MouthId;
+	nose: NoseId;
 }
 
 export function defaultAppearance(): Appearance {
-	return { hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, beard: "none", beardColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null };
+	return { hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, beard: "none", beardColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE };
 }
 
 const partColour = (v: unknown): string | null => (isHexColour(v) ? v.toUpperCase() : null);
@@ -252,6 +267,8 @@ export function appearanceOf(raw: Partial<Record<keyof Appearance, unknown>> | u
 		lashColour: partColour(a.lashColour),
 		brows: browsOf(str(a.brows)),
 		browColour: partColour(a.browColour),
+		mouth: mouthOf(str(a.mouth)),
+		nose: noseOf(str(a.nose)),
 	};
 }
 
