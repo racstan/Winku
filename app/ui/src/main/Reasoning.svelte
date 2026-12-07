@@ -49,6 +49,7 @@
 		display: grid;
 		gap: 4px;
 		min-width: 0;
+		margin-bottom: 6px;
 	}
 	.line {
 		display: flex;
