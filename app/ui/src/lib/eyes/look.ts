@@ -112,13 +112,8 @@ const STATE_COLOURS: Partial<Record<EyeState, string>> = {
 	error: "#FF8B82",
 	cleared: "#E7FFFB",
 	drawing: "#C8F27A",
-	// A few feelings have a colour of their own; the rest keep the resting tint.
-	angry: "#FF6F61",
-	disgusted: "#B5DC6A",
-	calm: "#A9F0D6",
-	dizzy: "#D9B8FF",
-	overloaded: "#D9B8FF",
-	dazed: "#D9B8FF",
+	// Only what Winku is doing has a signal colour. Every feeling, micro-face and shake stage keeps
+	// the resting tint (the eye colour chosen in Settings), so a chosen colour stays the face's colour.
 };
 
 

@@ -43,6 +43,7 @@
 		type LashId,
 		type MustacheId,
 		FIXED_COLOURS,
+		SKIN_TONES,
 		THEME_IDS,
 		THEMES,
 		themeStyle,
@@ -111,6 +112,8 @@
 	let beard = $state<BeardId>(beardOf(params.get("beard")));
 	let mouth = $state<MouthId>(mouthOf(params.get("mouth")));
 	let nose = $state<NoseId>(params.has("nose") ? noseOf(params.get("nose")) : "button");
+	const skinParam = `#${params.get("skinhex") ?? ""}`;
+	let skin = $state<string | null>(isHexColour(skinParam) ? skinParam.toUpperCase() : null);
 	const hexParam = `#${params.get("hairhex") ?? ""}`;
 	let hairColour = $state(isHexColour(hexParam) ? hexParam.toUpperCase() : DEFAULT_HAIR_COLOUR);
 	// Eyes drawn without their own props read the page's own choice.
@@ -122,6 +125,7 @@
 		faceState.beard = beard;
 		faceState.mouth = mouth;
 		faceState.nose = nose;
+		faceState.skin = skin;
 		faceState.hairColour = hairColour;
 	});
 </script>
@@ -129,7 +133,7 @@
 {#snippet face(state: EyeState, tint: string, lid: number, label: string, theme?: ThemeId)}
 	<figure>
 		<div class="pill">
-			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} {lashes} {brows} {mouth} {nose} {mustache} />
+			<Eyes expression={state} {tint} {lid} eyeSize={30} spacing={40} {animate} {theme} {lashes} {brows} {mouth} {nose} {mustache} {skin} />
 			<Hair kind={hair} pillW={140} colour={hairColour} />
 			<FaceParts {mustache} {beard} pillW={140} pillH={84} mustacheColour={hairColour} beardColour={hairColour} />
 		</div>
@@ -182,6 +186,13 @@
 			<span>Nose</span>
 			{#each NOSE_IDS as id (id)}
 				<button type="button" role="radio" aria-checked={nose === id} class:on={nose === id} onclick={() => (nose = id)}>{NOSE_LABELS[id]}</button>
+			{/each}
+		</div>
+		<div class="picks" role="radiogroup" aria-label="Skin">
+			<span>Skin</span>
+			<button type="button" role="radio" aria-checked={skin === null} class:on={skin === null} onclick={() => (skin = null)}>Theme</button>
+			{#each SKIN_TONES as c (c.hex)}
+				<button type="button" role="radio" aria-checked={skin === c.hex} class:on={skin === c.hex} onclick={() => (skin = c.hex)}>{c.label}</button>
 			{/each}
 		</div>
 		<div class="picks" role="radiogroup" aria-label="Hair colour">
@@ -253,6 +264,36 @@
 				{/each}
 			{/each}
 		</div>
+	</section>
+
+	<section class="styles" data-shot="skins">
+		<h2>Skin tones (mouth and nose as picked above), on Midnight and Snow</h2>
+		{#each ["midnight", "snow"] as const as t (t)}
+			<div class="grid" data-shot="skin-{t}">
+				{#each SKIN_TONES as c (c.hex)}
+					{#each ["idle", "happy", "angry"] as const as st (st)}
+						<figure style={themeStyle(t, true)} class="tile">
+							<div class="pill">
+								<Eyes expression={st} tint={TINTS.medium} lid={0} eyeSize={30} spacing={40} theme={t} {lashes} {brows} {mouth} {nose} {mustache} skin={c.hex} />
+								<FaceParts {mustache} {beard} pillW={140} pillH={84} mustacheColour={hairColour} beardColour={hairColour} />
+							</div>
+							<figcaption>{c.label} · {st} · {THEMES[t].label}</figcaption>
+						</figure>
+					{/each}
+				{/each}
+			</div>
+		{/each}
+	</section>
+
+	<section class="styles" data-shot="chosen-colour">
+		<h2>Feelings keep the chosen eye colour (red, and violet); activity keeps its signal colour</h2>
+		{#each ["#FF4B4B", FIXED_COLOURS.violet] as tint (tint)}
+			<div class="grid">
+				{#each ["idle", "angry", "disgusted", "calm", "dizzy", "rattled", "reeling", "overloaded", "dazed", "hearts", "thinking", "error"] as const as st (st)}
+					{@render face(st, tint, 0, st)}
+				{/each}
+			</div>
+		{/each}
 	</section>
 
 	<section>

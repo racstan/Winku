@@ -126,9 +126,10 @@ export const BURST_MS: Record<DotBurst, number> = {
 	swirl: 1400,
 };
 
-/** A burst's own colour, or null for the eyes' colour. */
-export function burstColour(kind: DotBurst): string | null {
-	return kind === "hearts" ? "#FF8AA8" : null;
+/** A burst's own colour, or null for the eyes' colour. Every burst, hearts too, is in the eyes'
+ * colour, so a chosen eye colour carries through to the dot field. */
+export function burstColour(_kind: DotBurst): string | null {
+	return null;
 }
 
 const smooth = (a: number, b: number, n: number) => {

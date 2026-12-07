@@ -153,14 +153,16 @@ describe("the everyday emotions", () => {
 		expect(L("calm").shape).not.toBe(L("sleeping").shape);
 		expect(L("calm").blush).toBe(true);
 		expect(L("sleeping").blush).toBe(false);
-		expect(L("calm").colour).not.toBe(L("sleeping").colour);
 	});
 	test("sleeping keeps the resting colour, so a chosen eye colour stays when it dozes off", () => {
 		expect(lookFor("sleeping", "#B6FF3B").colour).toBe("#B6FF3B");
 	});
-	test("a few have their own colour, the rest keep the tint", () => {
-		for (const s of ["angry", "disgusted", "calm", "dizzy"] as const) expect(lookFor(s, TINTS.high).colour).not.toBe(TINTS.high);
-		for (const s of ["scared", "sorry", "grateful", "laughing", "amazed", "determined", "nervous", "sympathetic", "disappointed", "frustrated", "sleepy"] as const) expect(lookFor(s, TINTS.high).colour).toBe(TINTS.high);
+	test("every feeling, micro-face and shake stage keeps the chosen eye colour", () => {
+		const red = "#FF3030";
+		for (const s of [...MOOD_LOOKS, ...SHAKE_STATES, "idle", "hover", "squint", "sleeping"] as const) expect(lookFor(s, red).colour, s).toBe(red);
+	});
+	test("only activity has a signal colour of its own", () => {
+		for (const s of ["listening", "thinking", "speaking", "error", "cleared", "drawing"] as const) expect(lookFor(s, "#FF3030").colour).not.toBe("#FF3030");
 	});
 });
 

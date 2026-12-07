@@ -206,6 +206,8 @@ pub struct Appearance {
     pub mouth: String,
     /// One of `NOSES`.
     pub nose: String,
+    /// A skin tone `#RRGGBB` for the face in the pill, or `None` for the theme's own face.
+    pub skin: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -225,6 +227,7 @@ impl Default for Appearance {
             brow_colour: None,
             mouth: DEFAULT_MOUTH.into(),
             nose: DEFAULT_NOSE.into(),
+            skin: None,
             extra: Extra::new(),
         }
     }
@@ -265,6 +268,7 @@ impl Appearance {
         colour(&mut self.beard_colour);
         colour(&mut self.lash_colour);
         colour(&mut self.brow_colour);
+        colour(&mut self.skin);
     }
 }
 
@@ -1067,7 +1071,7 @@ mod tests {
                 "beard": "none", "beardColour": null,
                 "lashes": "none", "lashColour": null,
                 "brows": "none", "browColour": null,
-                "mouth": "line", "nose": "none"
+                "mouth": "line", "nose": "none", "skin": null
             })
         );
         assert_eq!(value["voice"]["osVoice"], Value::Null);
@@ -1245,6 +1249,17 @@ mod tests {
             (s.appearance.mouth.as_str(), s.appearance.nose.as_str()),
             (DEFAULT_MOUTH, DEFAULT_NOSE)
         );
+        // A skin tone is a colour like the others: upper-cased, a bad one reads as the theme's face.
+        for (given, want) in [
+            (json!("#a86e48"), Some("#A86E48")),
+            (json!("tan"), None),
+            (json!(null), None),
+        ] {
+            let mut s: Settings =
+                serde_json::from_value(json!({ "appearance": { "skin": given } })).unwrap();
+            s.normalize();
+            assert_eq!(s.appearance.skin.as_deref(), want);
+        }
         // Turned off stays off.
         let mut s: Settings =
             serde_json::from_value(json!({ "appearance": { "mouth": "none" } })).unwrap();
