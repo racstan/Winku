@@ -52,12 +52,20 @@ Each phase ships on its own, with faux-script tests (`engine/src/faux.ts`) and a
 ### 3. Loop guards inside a reply
 - The same failing call twice: a warning in the tool result. Five times, or eight failures of one tool: "change approach or answer". This extends today's runaway stop (`engine/src/reply.ts`).
 
-### 4. Computer use
-- Verdict per action: compare the outline before and after `desktop_act` and return `changed` / `no change` with the next step (try `set_value`, then headed input), so the model stops repeating blind clicks.
-- A screenshot-plus-numbered-elements capture for vision models, so Chromium windows can be read from the picture instead of their slow accessibility tree.
-- A browser tool for web pages (CDP), to replace reading Chrome through UI Automation.
-- Hard-blocked keys and typed commands, as in Hermes; Winku's permission prompts already cover the rest.
-- **Learning link (Winku-only):** a successful multi-step desktop task is a review trigger, and the reviewer saves the working steps as an app skill (`apps/paint`, `apps/excel`), with the pitfalls it hit.
+### 4. Computer use (revised after reading cua-driver, 2026-12-07)
+Phases 1-3 shipped in 045e83b. For this phase, keep agent-desktop for native apps and copy cua-driver's ideas; add a browser tool for web pages. Reasons: cua-driver on Windows is the same UI Automation plus PostMessage approach, it is 0.x with breaking changes several times a week, it ships a 33 MB binary with its own tool vocabulary, and the vendor's own Windows benchmark has it finishing 28% of background tasks (agent-desktop 0%, all drivers 0% on multi-app tasks). What it does better is worth copying:
+- **A verdict on every action** (cua `rust/crates/cua-driver-core/src/action_record.rs`, `libs/cua-driver/docs/action-result-contract.md`): `confirmed` only when the value or state was read back through UI Automation; `suspected_noop` when it was readable and didn't change; otherwise `unverifiable`, with the next step (`set_value`, then headed input). Never "confirmed" from a screenshot change alone.
+- **Screenshot with the outline**: `desktop_observe` can return the window image (shell `screen_capture`, already in Winku) next to the tree, for vision models, capped in size.
+- **Smaller Chromium trees**: a default element cap (about 250) with an "incomplete" flag, a `query` filter that keeps ancestors, a diff since the last snapshot, and anonymous wrapper groups not counting toward depth. This is what broke "what is on this page" today (AMBIGUOUS_TARGET drill-ins in Chrome and Claude).
+- **Helpful refusals**: an ambiguous target lists the candidates with a hint and a safe next call, instead of a dead end; input that a background window would silently drop is refused with the reason (`background_unavailable`).
+- **A browser tool for pages**: Chrome and Edge over the DevTools protocol (page text, clickable elements with refs, click, type, navigate), bound to the window the user means. Pilot first: `cua-driver mcp` (pinned version, behind a setting) for its `browser_*` tools versus Winku's own small CDP client; pick by reliability and size.
+- **Hard blocks**, as in Hermes: Win+L, Alt+F4, Ctrl+Alt+Del and typed `rm -rf`, `curl | bash` and the like are refused before the permission prompt.
+- **Learning link (Winku-only):** a successful multi-step desktop task is a review trigger, and the reviewer saves the working steps as an app skill (`saving-in-paint`), with the pitfalls it hit. Later: "show me once" recording of a browser task into a skill, after Nous's `workflow-record` labs plugin (CDP recorder, passwords masked).
+
+### Other Nous repos (read 2026-12-07)
+- `hermes-agent-self-evolution` (no licence file; ideas only): evolves one skill offline with DSPy + GEPA over synthetic or mined eval sets, with size and +20% growth caps and a held-out score. The scoring in the code is a keyword heuristic, so the evidence is thin. For Winku, a cheaper version later: after repeated failures with a skill, rewrite it once with a critique-then-patch prompt, check it against that skill's recent runs, and show the user the diff.
+- `hermes-collective-wisdom` (MIT): team skill sharing through the Nous Portal, every share approved, a regex credential scan before export. Not for Winku now; if skills are ever shared, a reviewed export/import of a skill folder plus that credential scan is enough.
+- `hermes-toolperf-evals`: A/B cases mined from session logs cut turns 21% and tool calls 29% for a weak model, no change for a strong one. Worth copying as an eval harness, since Winku users often run cheap models.
 
 ### 5. Proof
 - An eval script: session 1 makes a mistake and is corrected; the review writes a pitfall; session 2 loads the skill and does it right first time. Run on the faux model in tests and once on the user's real model by hand.
