@@ -20,7 +20,7 @@ import { CORE_FILES, type CoreKind, coreBody, coreForPrompt, coreFromBody, ensur
 import { buildSystemPrompt, memoryBlock, type PromptInputs } from "./prompt.ts";
 import type { Command, ConfigureCommand, Event, MemoryCore, MemoryLink, MemoryOverview, MemoryPreview, ModelChoice, ModelRole, ThinkingLevel, VoiceProfileInfo } from "./protocol.ts";
 import { type Embed, formatRecalled, RecallIndex } from "./recall.ts";
-import { Replies } from "./reply.ts";
+import { Replies, THINK_CAP_MS } from "./reply.ts";
 import type { ShellRequests } from "./requests.ts";
 import { setExtensionsDataDir } from "./extensions.ts";
 import { capContextWindow, clampThinking, createRuntime, errorOf, modelInfo, providerId, resolveModel, thinkingLevels } from "./runtime.ts";
@@ -427,6 +427,7 @@ export class Engine {
 		});
 		installImageDrop(session);
 		this.session = session;
+		this.replies.thinkCapMs = (faux ? this.config.faux?.thinkCapMs : undefined) ?? THINK_CAP_MS;
 		this.unsubscribe = this.replies.attach(session);
 		// Set the loadout explicitly: a thread from before step 6 recorded only the memory tools.
 		this.toolsPending = true;

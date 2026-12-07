@@ -19,14 +19,16 @@ ${selection}
 ${fence}`;
 }
 
-export function formatNow(now: NowLine | undefined, spoken = false, speak?: SpeechLength): string {
-	if (!now && !spoken && !speak) return "";
+/** `stopped`: the user's previous request was stopped before it finished (previous="stopped"). */
+export function formatNow(now: NowLine | undefined, spoken = false, speak?: SpeechLength, stopped = false): string {
+	if (!now && !spoken && !speak && !stopped) return "";
 	const attrs = [
 		now?.app ? ` app="${escape(now.app)}"` : "",
 		now?.windowTitle ? ` window="${escape(now.windowTitle)}"` : "",
 		now?.clipboard ? ` clipboard="${escape(now.clipboard)}"` : "",
 		spoken ? ` spoken="yes"` : "",
 		speak ? ` speak="${speak}"` : "",
+		stopped ? ` previous="stopped"` : "",
 	].join("");
 	const selection = now?.selection ? escape(now.selection) : "";
 	if (!attrs && !selection) return "";

@@ -34,22 +34,49 @@ interface ActiveReply {
 	scheduled: ScheduledRun | undefined;
 	/** The prompt was dictated (prompt `spoken`). */
 	promptSpoken: boolean;
+	/** Winku stopped the run itself (cut-off tool call, thinking too long): it ends with `error`, not as aborted. */
+	stopped?: boolean;
 }
 
-/** The user message as the model sees it: the text, the recalled notes (recall.ts), then the now line. */
-export function userMessageText(command: Pick<PromptCommand, "text" | "now" | "spoken" | "speak" | "scheduled">, recalled = ""): string {
+/**
+ * The user message as the model sees it: the text, the recalled notes (recall.ts), then the now
+ * line. `stopped`: the previous request was stopped before it finished, so the model doesn't
+ * pick it up again on an unrelated message.
+ */
+export function userMessageText(command: Pick<PromptCommand, "text" | "now" | "spoken" | "speak" | "scheduled">, recalled = "", stopped = false): string {
 	const text = command.scheduled ? formatScheduled(command.scheduled, command.text) : command.text;
-	return `${text}${recalled}${formatNow(command.now, command.spoken === true, command.speak)}`;
+	return `${text}${recalled}${formatNow(command.now, command.spoken === true, command.speak, stopped)}`;
+}
+
+/** Whether the thread's last answer was stopped before it finished (by the user, or cut off at the output limit). */
+export function lastTurnStopped(messages: readonly { role: string; stopReason?: string }[]): boolean {
+	for (let i = messages.length - 1; i >= 0; i--) {
+		const message = messages[i];
+		if (message?.role === "assistant") return message.stopReason === "aborted" || message.stopReason === "length";
+	}
+	return false;
 }
 
 /** Appended to a chat reply the model's output limit cut short. */
 export const CUT_OFF_NOTE = "_(The reply was cut off.)_";
+
+/** The error when the output limit cut off a tool call: pi would ask the model again, and it may loop. */
+export const OUT_OF_ROOM = "The model ran out of room before finishing. Try a lower thinking level or a shorter request.";
+
+/** One model call may think this long with nothing written and no tool called before Winku stops it. */
+export const THINK_CAP_MS = 10 * 60_000;
+
+/** The error when a model call hit THINK_CAP_MS. */
+export const THOUGHT_TOO_LONG = "The model thought for 10 minutes without answering, so Winku stopped it. Try a lower thinking level.";
 
 export class Replies {
 	private session: AgentSession | undefined;
 	/** Prompt ids sent to pi whose user message hasn't started yet, in order. */
 	private queue: string[] = [];
 	private active: ActiveReply | undefined;
+	/** THINK_CAP_MS, shorter in tests (faux `thinkCapMs`). */
+	thinkCapMs = THINK_CAP_MS;
+	private capTimer: ReturnType<typeof setTimeout> | undefined;
 	private readonly ended = new Set<string>();
 	/** Prompt ids (queued or active) whose reply will be read aloud. */
 	private readonly spoken = new Set<string>();
@@ -104,8 +131,9 @@ export class Replies {
 		if (command.speak) this.spoken.add(command.id);
 		this.promptInfo.set(command.id, { scheduled: command.scheduled, promptSpoken: command.spoken === true });
 		if (!steered) this.emit({ type: "thinking", id: command.id });
+		const stopped = !steered && lastTurnStopped(session.messages as { role: string; stopReason?: string }[]);
 		session
-			.prompt(userMessageText(command, recalled), {
+			.prompt(userMessageText(command, recalled, stopped), {
 				images,
 				expandPromptTemplates: false,
 				...(steered ? { streamingBehavior: "steer" as const } : {}),
@@ -161,7 +189,29 @@ export class Replies {
 		});
 	}
 
+	/** Winku stops the run itself and ends the reply with `message` (shown as an error, not "Stopped"). */
+	private stopWith(active: ActiveReply, message: string): void {
+		this.disarmCap();
+		active.error = { message, kind: "model" };
+		active.stopped = true;
+		this.session?.clearQueue();
+		void this.session?.abort();
+	}
+
+	private armCap(active: ActiveReply): void {
+		this.disarmCap();
+		this.capTimer = setTimeout(() => {
+			if (this.active === active) this.stopWith(active, THOUGHT_TOO_LONG);
+		}, this.thinkCapMs);
+	}
+
+	private disarmCap(): void {
+		clearTimeout(this.capTimer);
+		this.capTimer = undefined;
+	}
+
 	private settle(aborted: boolean): void {
+		this.disarmCap();
 		if (this.active) this.end(this.active, aborted);
 		this.active = undefined;
 		for (const id of this.queue) {
@@ -230,6 +280,8 @@ export class Replies {
 								promptSpoken: this.promptInfo.get(id)?.promptSpoken === true,
 							}
 						: undefined;
+					// The first turn_start comes before this message, so the cap starts here for it.
+					if (this.active) this.armCap(this.active);
 				} else if (event.message.role === "assistant" && this.active) {
 					this.active.stripper = new MoodStripper();
 					this.active.say = this.active.speak ? new SayStripper() : undefined;
@@ -238,11 +290,15 @@ export class Replies {
 				return;
 			}
 			case "turn_start":
-				if (this.active) this.emit({ type: "thinking", id: this.active.id });
+				if (this.active) {
+					this.emit({ type: "thinking", id: this.active.id });
+					this.armCap(this.active);
+				}
 				return;
 			case "message_update": {
 				const active = this.active;
 				const delta = event.assistantMessageEvent;
+				if (active && (delta.type === "text_delta" || delta.type === "toolcall_start")) this.disarmCap();
 				if (active && (delta.type === "toolcall_start" || delta.type === "toolcall_delta")) return this.drawing(active, delta);
 				if (active && delta.type === "thinking_delta") {
 					if (delta.delta) this.emit({ type: "thinking_delta", id: active.id, delta: delta.delta });
@@ -259,6 +315,7 @@ export class Replies {
 				const active = this.active;
 				const message = event.message;
 				if (!active || message.role !== "assistant") return;
+				this.disarmCap();
 				if (active.say) {
 					const out = active.say.finish();
 					this.said(active, out.said);
@@ -279,7 +336,11 @@ export class Replies {
 				} else if (message.stopReason !== "aborted") {
 					active.error = undefined;
 				}
-				if (message.stopReason === "length") {
+				if (message.stopReason === "length" && message.content.some((block) => block.type === "toolCall")) {
+					// A tool call cut off by the output limit: pi fails it and asks the model again,
+					// which can think just as long and be cut off again. Stop here and say why.
+					this.stopWith(active, OUT_OF_ROOM);
+				} else if (message.stopReason === "length") {
 					// Hit the output limit: say so at the end of the text, so it isn't mistaken for the whole answer.
 					const note = `${active.text ? "\n\n" : ""}${CUT_OFF_NOTE}`;
 					active.text += note;
@@ -309,7 +370,8 @@ export class Replies {
 				return;
 			}
 			case "agent_settled":
-				this.settle(event.aborted);
+				// A run Winku stopped itself ends with its error, not as stopped by the user.
+				this.settle(event.aborted && !this.active?.stopped);
 				this.onContextChanged();
 				return;
 			case "compaction_start":

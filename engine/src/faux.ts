@@ -23,6 +23,8 @@ export interface FauxStep {
 	toolCalls?: { name: string; arguments?: Record<string, unknown> }[];
 	/** Respond with stopReason "error" and this message. */
 	error?: string;
+	/** End the step as cut off by the output limit (stopReason "length"). */
+	cutOff?: boolean;
 	/** Reply with the current system prompt (for prompt-stability tests). */
 	echoSystemPrompt?: boolean;
 	/** Reply with the full text of the last user message, including the <now> tag and image count. */
@@ -50,6 +52,8 @@ export interface FauxOptions {
 	keepRecentTokens?: number;
 	/** Quiet spell before an idle tidy (default 10 minutes), so tests can tidy in milliseconds. */
 	tidyIdleMs?: number;
+	/** How long one model call may think with no output before it is stopped (default THINK_CAP_MS). */
+	thinkCapMs?: number;
 }
 
 function userText(message: Message | undefined): { text: string; images: number } {
@@ -107,7 +111,7 @@ export function createFauxProvider(modelIds: string[], options: FauxOptions = {}
 			if (step.thinking) blocks.push(fauxThinking(step.thinking));
 			if (step.text) blocks.push(fauxText(step.text));
 			for (const call of step.toolCalls ?? []) blocks.push(fauxToolCall(call.name, (call.arguments ?? {}) as never));
-			return fauxAssistantMessage(blocks, { stopReason: step.toolCalls?.length ? "toolUse" : "stop" });
+			return fauxAssistantMessage(blocks, { stopReason: step.cutOff ? "length" : step.toolCalls?.length ? "toolUse" : "stop" });
 		}),
 	);
 	return faux.provider;

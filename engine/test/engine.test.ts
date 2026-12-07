@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join } from "node:path";
 import type { HistoryEntry, ModelInfo, OutboundMessage, ProviderInfo, TranscriptItem } from "../src/protocol.ts";
 import { deltas, EngineProcess, removeTempDirs } from "./harness.ts";
+import { lastTurnStopped, OUT_OF_ROOM, THOUGHT_TOO_LONG } from "../src/reply.ts";
 
 const running: EngineProcess[] = [];
 function start(): EngineProcess {
@@ -142,6 +143,53 @@ test("reasoning goes out as thinking_delta before the text and stays out of the 
 	expect(JSON.stringify(transcript)).not.toContain("weigh the options");
 	await engine.shutdown();
 }, T);
+
+test("a tool call cut off by the output limit ends the reply with an error instead of asking again", async () => {
+	const engine = start();
+	await engine.configure({
+		faux: {
+			replies: [
+				{ thinking: "Long thoughts.", toolCalls: [{ name: "ls", arguments: {} }], cutOff: true },
+				// pi's follow-up call is aborted at once (it may take a step from the script, unseen).
+				{ echoUser: true },
+				{ echoUser: true },
+				{ echoUser: true },
+			],
+		},
+	});
+	const first = await engine.prompt("tidy my desktop");
+	expect(first.records.find((r) => r.type === "error")).toMatchObject({ message: OUT_OF_ROOM });
+	expect(first.end.aborted).toBe(false);
+	expect(deltas(first.records)).not.toContain("tidy my desktop");
+
+	// The next message tells the model the earlier request was stopped, so it doesn't resume it.
+	const second = await engine.prompt("hi");
+	expect(second.end.text).toContain('previous="stopped"');
+	const third = await engine.prompt("and again");
+	expect(third.end.text).not.toContain("previous=");
+	const transcript = await engine.callOk<TranscriptItem[]>({ type: "transcript" });
+	expect(JSON.stringify(transcript.filter((t) => t.kind === "user"))).not.toContain("previous=");
+	await engine.shutdown();
+}, T);
+
+test("a model call that thinks past the cap with nothing written is stopped with an error", async () => {
+	const engine = start();
+	await engine.configure({
+		faux: { thinkCapMs: 300, tokensPerSecond: 20, replies: [{ thinking: "hmm ".repeat(200), text: "Too late." }] },
+	});
+	const { records, end } = await engine.prompt("hi");
+	expect(records.find((r) => r.type === "error")).toMatchObject({ message: THOUGHT_TOO_LONG });
+	expect(end.aborted).toBe(false);
+	expect(end.text).not.toContain("Too late");
+	await engine.shutdown();
+}, T);
+
+test("a reply stopped by the user marks the next message, once", async () => {
+	expect(lastTurnStopped([{ role: "user" }, { role: "assistant", stopReason: "aborted" }])).toBe(true);
+	expect(lastTurnStopped([{ role: "assistant", stopReason: "length" }, { role: "toolResult" }])).toBe(true);
+	expect(lastTurnStopped([{ role: "assistant", stopReason: "aborted" }, { role: "user" }, { role: "assistant", stopReason: "stop" }])).toBe(false);
+	expect(lastTurnStopped([])).toBe(false);
+});
 
 // app/scripts/faux/*.json drive the real app with WINKU_FAUX_SCRIPT (docs/TESTING.md): they must play.
 test("the faux scripts of the dev mode play through the engine", async () => {
