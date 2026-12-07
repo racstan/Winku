@@ -498,6 +498,9 @@ export type Event =
 	/** Waiting on the model (eyes: thinking). Also sent between tool calls. */
 	| { type: "thinking"; id: string }
 	| { type: "text_delta"; id: string; delta: string }
+	/** Reasoning text of the model while it thinks. Never spoken, never part of text_delta,
+	 * reply_end.text or the transcript: only for the bar's faint thinking preview. */
+	| { type: "thinking_delta"; id: string; delta: string }
 	/**
 	 * A <say> block of a reply to a prompt with `speak`, complete, to read aloud. Sent as soon
 	 * as the block closes, usually before the written part; a reply can have several (a short

@@ -121,6 +121,28 @@ test("strips the mood tag from deltas and reports the mood", async () => {
 	await engine.shutdown();
 }, T);
 
+test("reasoning goes out as thinking_delta before the text and stays out of the reply and the thread", async () => {
+	const engine = start();
+	await engine.configure({
+		faux: { tokensPerSecond: 400, replies: [{ thinking: "Let me weigh the options carefully.", text: "The answer. <mood:happy>" }, { text: "No reasoning here." }] },
+	});
+	const first = await engine.prompt("one");
+	const reasoning = first.records.filter((r) => r.type === "thinking_delta");
+	expect(reasoning.length).toBeGreaterThan(0);
+	expect(reasoning.map((r) => (r.type === "thinking_delta" ? r.delta : "")).join("")).toContain("weigh the options");
+	const lastThought = first.records.map((r) => r.type).lastIndexOf("thinking_delta");
+	expect(lastThought).toBeLessThan(first.records.findIndex((r) => r.type === "text_delta"));
+	expect(first.end.text).toBe("The answer.");
+	expect(deltas(first.records)).toBe("The answer.");
+
+	const second = await engine.prompt("two");
+	expect(second.records.some((r) => r.type === "thinking_delta")).toBe(false);
+
+	const transcript = await engine.callOk<TranscriptItem[]>({ type: "transcript" });
+	expect(JSON.stringify(transcript)).not.toContain("weigh the options");
+	await engine.shutdown();
+}, T);
+
 test("the now line carries the clipboard note (kind and size only) and reads it back", async () => {
 	const engine = start();
 	await engine.configure({ faux: { replies: [{ echoUser: true }] } });
