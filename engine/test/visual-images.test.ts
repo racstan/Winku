@@ -52,7 +52,7 @@ test("remote and data images, scripts and relative paths are left as written", (
 });
 
 test("UNC and device paths are left as written, never read", () => {
-	for (const src of ["\\attacker\share\x.png", "//attacker/share/x.png", "\\?\C:\x.png", "\\.\pipe\x", "file://attacker/share/x.png", "file:////attacker/share/x.png"]) {
+	for (const src of ["\\\\attacker\\share\\x.png", "//attacker/share/x.png", "\\\\?\\C:\\x.png", "\\\\.\\pipe\\x","file://attacker/share/x.png", "file:////attacker/share/x.png"]) {
 		const html = `<img src="${src}">`;
 		expect(inlineLocalImages(html)).toBe(html);
 	}
