@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Settings > Appearance > Look (SPEC §4): the theme, then hair, eyebrows, eyelashes, eye colour,
+	// Settings > Appearance > Look (SPEC §4): the theme, the skin, then hair, eyebrows, eyelashes, eye colour,
 	// nose, mouth, mustache and beard, under a preview of the pill on the chosen theme that shows
 	// each pick at once. Every part has its own colour (the nose and mouth take the eye colour). The
 	// preview is a still pill (nothing loops here); buttons under it show it with a few moods.
@@ -28,6 +28,7 @@
 		NOSE_LABELS,
 		partColours,
 		restingTint,
+		SKIN_TONES,
 		THEME_IDS,
 		THEMES,
 		themeOf,
@@ -119,18 +120,19 @@
 	<!-- The chosen theme on the preview only: the Settings page itself follows the OS scheme. -->
 	<div class="preview" style={themeStyle(theme, true)} style:padding-top="{hairAbove(d.pillW)}px" style:padding-bottom="{Math.max(beardBelow(d.pillW), hairReach(appearance.hair, d.pillW).down - d.pillH)}px">
 		<div class="pill" role="img" aria-label="Preview of Winku with the chosen hair, eyes and face" style:width="{d.pillW}px" style:height="{d.pillH}px">
-			<Eyes expression={mood} {tint} eyeSize={d.eye} spacing={d.spacing} {theme} lashes={appearance.lashes} brows={appearance.brows} lashColour={appearance.lashColour} browColour={appearance.browColour} mouth={appearance.mouth} nose={appearance.nose} mustache={appearance.mustache} />
+			<Eyes expression={mood} {tint} eyeSize={d.eye} spacing={d.spacing} {theme} lashes={appearance.lashes} brows={appearance.brows} lashColour={appearance.lashColour} browColour={appearance.browColour} mouth={appearance.mouth} nose={appearance.nose} mustache={appearance.mustache} skin={appearance.skin} />
 			<Hair kind={appearance.hair} pillW={d.pillW} colour={inks.hair} />
 			<FaceParts mustache={appearance.mustache} beard={appearance.beard} pillW={d.pillW} pillH={d.pillH} mustacheColour={inks.mustache} beardColour={inks.beard} />
 		</div>
 		<div class="sample" aria-hidden="true">
 			<span class="bubble">Hello, this is how replies look.</span>
 		</div>
-		<div class="try" role="radiogroup" aria-label="Show the preview with a mood">
-			{#each TRY as t (t.state)}
-				<button type="button" role="radio" aria-checked={mood === t.state} class="chipbtn text small" class:on={mood === t.state} onclick={() => (mood = t.state)}>{t.label}</button>
-			{/each}
-		</div>
+	</div>
+	<!-- Outside the preview: the preview carries the chosen theme's colours, these follow the page. -->
+	<div class="try" role="radiogroup" aria-label="Show the preview with a mood">
+		{#each TRY as t (t.state)}
+			<button type="button" role="radio" aria-checked={mood === t.state} class="chipbtn text small" class:on={mood === t.state} onclick={() => (mood = t.state)}>{t.label}</button>
+		{/each}
 	</div>
 
 	<div class="block">
@@ -146,6 +148,26 @@
 				</button>
 			{/each}
 		</div>
+	</div>
+
+	<div class="block">
+		<span class="title" id="skin-label">Skin</span>
+		<div class="swatches" role="radiogroup" aria-labelledby="skin-label">
+			<button type="button" role="radio" aria-checked={appearance.skin === null} class="chipbtn" class:on={appearance.skin === null} onclick={() => onchange({ skin: null })}>
+				<span class="chip" style:background="linear-gradient(to bottom, {THEMES[theme].hi}, {THEMES[theme].lo})"></span>
+				Theme
+			</button>
+			{#each SKIN_TONES as c (c.hex)}
+				<button type="button" role="radio" aria-checked={appearance.skin === c.hex} aria-label={c.label} title={c.label} class="dot-btn" class:on={appearance.skin === c.hex} onclick={() => onchange({ skin: c.hex })}>
+					<span class="chip" style:background={c.hex}></span>
+				</button>
+			{/each}
+			<label class="chipbtn" class:on={appearance.skin !== null && !SKIN_TONES.some((c) => c.hex === appearance.skin)}>
+				<input type="color" aria-label="Custom skin tone" value={(appearance.skin ?? SKIN_TONES[2].hex).toLowerCase()} oninput={(e) => isHexColour(e.currentTarget.value) && onchange({ skin: e.currentTarget.value.toUpperCase() })} />
+				Custom
+			</label>
+		</div>
+		<p class="note">A face in this tone fills the pill behind the eyes. Theme keeps the theme's own face.</p>
 	</div>
 
 	<!-- Every part on one page, in the order they sit on the face, top to bottom. -->
@@ -208,7 +230,6 @@
 		flex-wrap: wrap;
 	}
 	.try {
-		flex-basis: 100%;
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;

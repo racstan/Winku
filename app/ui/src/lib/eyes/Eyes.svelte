@@ -7,8 +7,9 @@
 	import { untrack } from "svelte";
 	import { cubicOut } from "svelte/easing";
 	import { Tween } from "svelte/motion";
-	import { type BrowId, type LashId, type MouthId, type MustacheId, type NoseId, onFace, partColours, THEMES, type ThemeId } from "../appearance.ts";
+	import { type BrowId, type LashId, type MouthId, type MustacheId, type NoseId, onSkin, partColours, THEMES, type ThemeId } from "../appearance.ts";
 	import Mouth from "./Mouth.svelte";
+	import Skin from "./Skin.svelte";
 	import { browParts, lashParts, type LashShape } from "./addons.ts";
 	import { faceState } from "../appearance.svelte.ts";
 	import type { Motion } from "./motion.ts";
@@ -58,16 +59,19 @@
 		nose?: NoseId;
 		/** The mustache over the mouth, which then sits a little lower; when not given, the page's own. */
 		mustache?: MustacheId;
+		/** The skin tone of the face behind the eyes (`null` = the theme's face); when not given, the page's own. */
+		skin?: string | null;
 	}
 
-	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0, mouth, nose, mustache }: Props = $props();
+	let { expression, tint, lid = 0, progress = null, eyeSize, spacing, animate = false, reduceMotion = false, follow = [0, 0], theme, lashes, brows, lashColour, browColour, gaze = [0, 0], motion, microScale = 1, hoverStill = false, onsaccade, pressure = 0, mouth, nose, mustache, skin }: Props = $props();
 
 	const uid = $props.id();
 	const rawLook = $derived(lookFor(expression, tint, motion?.hover.intensity ?? 1));
-	// On a light face the colour is darkened to stay visible; dark faces draw it as it is.
+	const skinTone = $derived(skin === undefined ? faceState.skin : skin);
+	// On a light face (a light theme or skin tone) the colour is darkened to stay visible; dark faces draw it as it is.
 	const look = $derived.by(() => {
 		const t = theme ?? faceState.theme;
-		return THEMES[t].light ? { ...rawLook, colour: onFace(rawLook.colour, t) } : rawLook;
+		return THEMES[t].light || skinTone ? { ...rawLook, colour: onSkin(rawLook.colour, t, skinTone) } : rawLook;
 	});
 	// The caret glance only adds to the resting face, not to a state with its own pose.
 	const aim = $derived(expression === "idle" || expression === "squint" ? gaze : ([0, 0] as const));
@@ -162,7 +166,7 @@
 	const mouthKind = $derived(mouth ?? faceState.mouth);
 	const noseKind = $derived(nose ?? faceState.nose);
 	const inks = $derived(
-		partColours({ ...faceState, lashColour: lashColour === undefined ? faceState.lashColour : lashColour, browColour: browColour === undefined ? faceState.browColour : browColour }, theme ?? faceState.theme),
+		partColours({ ...faceState, lashColour: lashColour === undefined ? faceState.lashColour : lashColour, browColour: browColour === undefined ? faceState.browColour : browColour, skin: skinTone }, theme ?? faceState.theme),
 	);
 	const lashInk = $derived(inks.lashes);
 	const browInk = $derived(inks.brows);
@@ -520,6 +524,9 @@
 	role="img"
 	aria-label={label}
 >
+	{#if skinTone}
+		<Skin tone={skinTone} {eyeSize} {width} height={box} />
+	{/if}
 	<div
 		class="pair"
 		bind:this={pair}

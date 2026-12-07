@@ -166,6 +166,46 @@ export function darkenFor(colour: string, face: string, min = 3): string {
 	return "#000000";
 }
 
+/** Natural human skin tones, light to deep (Settings > Appearance > Skin); any `#RRGGBB` is allowed through the picker. */
+export const SKIN_TONES = [
+	{ label: "Porcelain", hex: "#F7DCC9" },
+	{ label: "Ivory", hex: "#EFC9AB" },
+	{ label: "Sand", hex: "#DDAA83" },
+	{ label: "Honey", hex: "#C68D62" },
+	{ label: "Caramel", hex: "#A86E48" },
+	{ label: "Bronze", hex: "#8A5636" },
+	{ label: "Umber", hex: "#6A3F27" },
+	{ label: "Ebony", hex: "#4B2C1C" },
+] as const;
+
+/** True when the face the eyes sit on is light: a light skin tone, or a light theme without one. */
+export function faceIsLight(skin: string | null | undefined, theme: ThemeId): boolean {
+	return isHexColour(skin) ? luminance(skin) > 0.18 : THEMES[theme].light;
+}
+
+/** The skin's gradient: a little lighter on top, deeper below, and a soft edge shade. */
+export function skinInk(skin: string): { hi: string; lo: string; edge: string } {
+	return { hi: mix(skin, "#FFFFFF", 0.12), lo: mix(skin, "#000000", 0.18), edge: mix(skin, "#000000", 0.35) };
+}
+
+/**
+ * How an eye-coloured part (eyes, mouth, nose) is drawn on the face: on a skin tone it keeps its
+ * colour while it stands out (contrast 3), else is darkened toward black on a light tone or
+ * lightened toward white on a deep one until it does; without one,
+ * as `onFace` (unchanged on dark themes, darkened on light ones).
+ */
+export function onSkin(colour: string, theme: ThemeId, skin: string | null | undefined): string {
+	if (!isHexColour(skin)) return onFace(colour, theme);
+	if (!isHexColour(colour) || contrast(colour, skin) >= 3) return colour;
+	if (luminance(skin) > 0.18) return darkenFor(colour, skin);
+	// A deep tone: lighten toward white instead, keeping the hue.
+	for (let k = 0.04; k <= 1; k += 0.04) {
+		const out = mix(colour, "#FFFFFF", k);
+		if (contrast(out, skin) >= 3) return out;
+	}
+	return "#FFFFFF";
+}
+
 /** How a colour is drawn on a theme's face: unchanged on dark faces, darkened on light ones. */
 export function onFace(colour: string, theme: ThemeId): string {
 	const t = THEMES[theme];
@@ -241,10 +281,12 @@ export interface Appearance {
 	/** Drawn in the eye colour and changing with every look (mouth.ts). */
 	mouth: MouthId;
 	nose: NoseId;
+	/** A skin tone `#RRGGBB` for the face inside the pill, or `null` for the theme's own face (today's look). */
+	skin: string | null;
 }
 
 export function defaultAppearance(): Appearance {
-	return { hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, beard: "none", beardColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE };
+	return { hair: "none", hairColour: DEFAULT_HAIR_COLOUR, mustache: "none", mustacheColour: null, beard: "none", beardColour: null, lashes: "none", lashColour: null, brows: "none", browColour: null, mouth: DEFAULT_MOUTH, nose: DEFAULT_NOSE, skin: null };
 }
 
 const partColour = (v: unknown): string | null => (isHexColour(v) ? v.toUpperCase() : null);
@@ -269,6 +311,7 @@ export function appearanceOf(raw: Partial<Record<keyof Appearance, unknown>> | u
 		browColour: partColour(a.browColour),
 		mouth: mouthOf(str(a.mouth)),
 		nose: noseOf(str(a.nose)),
+		skin: partColour(a.skin),
 	};
 }
 
@@ -276,7 +319,7 @@ export function appearanceOf(raw: Partial<Record<keyof Appearance, unknown>> | u
  * the hair's, and the lashes and brows' own or the automatic one (dark on a light face, a soft
  * light colour on a dark one). */
 export function partColours(a: Appearance, theme: ThemeId): { hair: string; mustache: string; beard: string; lashes: string; brows: string } {
-	const auto = THEMES[theme].light ? "#2B2433" : "#F3EEFC";
+	const auto = faceIsLight(a.skin, theme) ? "#2B2433" : "#F3EEFC";
 	return {
 		hair: a.hairColour,
 		mustache: a.mustacheColour ?? a.hairColour,
