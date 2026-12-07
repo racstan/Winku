@@ -42,6 +42,9 @@ export function userMessageText(command: Pick<PromptCommand, "text" | "now" | "s
 	return `${text}${recalled}${formatNow(command.now, command.spoken === true, command.speak)}`;
 }
 
+/** Appended to a chat reply the model's output limit cut short. */
+export const CUT_OFF_NOTE = "_(The reply was cut off.)_";
+
 export class Replies {
 	private session: AgentSession | undefined;
 	/** Prompt ids sent to pi whose user message hasn't started yet, in order. */
@@ -266,6 +269,13 @@ export class Replies {
 					active.error = { message: text, kind: classifyError(text) };
 				} else if (message.stopReason !== "aborted") {
 					active.error = undefined;
+				}
+				if (message.stopReason === "length") {
+					// Hit the output limit: say so at the end of the text, so it isn't mistaken for the whole answer.
+					const note = `${active.text ? "\n\n" : ""}${CUT_OFF_NOTE}`;
+					active.text += note;
+					active.shown = true;
+					this.emit({ type: "text_delta", id: active.id, delta: note });
 				}
 				return;
 			}

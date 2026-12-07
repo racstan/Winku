@@ -31,6 +31,8 @@ export interface ActionSetup {
 	record: (line: { id: string; name: string; selection: string; text: string; output: "replace" | "show"; at: number }) => void;
 }
 
+export const CUT_OFF_ACTION = "The reply was cut off, so nothing was pasted.";
+
 const INSTRUCTIONS = `You are Winku, running a one-off action on text the user selected. Do exactly what the action asks of the selected text.
 
 - Return only the resulting text: no preamble, no explanation, no surrounding quotes, and no markdown code fences unless the input itself had them.
@@ -128,6 +130,11 @@ export class Actions {
 			if (message.stopReason === "error") {
 				const detail = message.errorMessage ?? "The model returned an error";
 				this.emit({ type: "error", id, errorKind: classifyError(detail), message: detail });
+				return end(true);
+			}
+			if (message.stopReason === "length") {
+				// Cut off by the output limit: pasting it would drop the tail of the user's text.
+				this.emit({ type: "error", id, errorKind: "model", message: CUT_OFF_ACTION });
 				return end(true);
 			}
 			stripper.finish();
