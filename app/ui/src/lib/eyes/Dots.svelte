@@ -4,6 +4,7 @@
 	import { untrack } from "svelte";
 	import { FrameClock } from "./clock.ts";
 	import { STEAM_AT } from "./pressure.ts";
+	import { pickVariant, RHYTHMS, type Rhythm } from "./life.ts";
 	import { alphaFor, baseField, BURST_MS, burstColour, burstField, DOT, type DotBurst, dotBurstFor, type DotLoop, dotLoopFor, type Field, LOOP_FADE_MS, loopField, onFace, PITCH, quiet, quietFor } from "./dots.ts";
 	import type { EyeState } from "./look.ts";
 
@@ -42,11 +43,13 @@
 		strength: number;
 	}
 	let bursts: Running[] = [];
+	/** Each run of a loop has its own rhythm (never the same twice in a row); Drawing always starts at the beginning. */
+	let shownRhythm: Rhythm = RHYTHMS[0]!;
 	const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 	const clock = new FrameClock();
 	let started = 0;
 	/** The loop that was playing before this one, fading out over LOOP_FADE_MS in its own colour. */
-	let fading: { kind: DotLoop; start: number; colour: string } | null = null;
+	let fading: { kind: DotLoop; start: number; colour: string; rhythm: Rhythm } | null = null;
 	/** When the current loop took over: it fades in from here. 0 = it was the first. */
 	let switchedAt = 0;
 	let shownLoop: DotLoop | null = null;
@@ -104,7 +107,8 @@
 		bursts = bursts.filter((b) => now - b.start < BURST_MS[b.kind]);
 		// A new loop cross-fades with the one before it (into and out of Drawing, SPEC §4).
 		if (loop !== shownLoop) {
-			fading = shownLoop ? { kind: shownLoop, start: started, colour: shownColour } : null;
+			fading = shownLoop ? { kind: shownLoop, start: started, colour: shownColour, rhythm: shownRhythm } : null;
+			shownRhythm = pickVariant(RHYTHMS, shownRhythm, Math.random());
 			switchedAt = shownLoop ? now : 0;
 			started = loop ? now : 0;
 			shownLoop = loop;
@@ -128,12 +132,12 @@
 		const layers: { colour: string; at: (ax: number, ay: number) => number; base?: boolean; loop?: DotLoop }[] = [];
 		if (fading) {
 			const old = fading;
-			const t = (now - old.start) / 1000;
+			const t = ((now - old.start) / 1000) * old.rhythm.speed + (old.kind === "drawing" ? 0 : old.rhythm.phase);
 			const weight = 1 - fadeIn;
 			layers.push({ colour: old.colour, at: (ax, ay) => loopField(old.kind, ax, ay, t, field) * weight, loop: old.kind });
 		}
 		if (loop) {
-			const t = (now - started) / 1000;
+			const t = ((now - started) / 1000) * shownRhythm.speed + (loop === "drawing" ? 0 : shownRhythm.phase);
 			const kind = loop;
 			layers.push({ colour, at: (ax, ay) => loopField(kind, ax, ay, t, field) * fadeIn, base: true, loop: kind });
 		}

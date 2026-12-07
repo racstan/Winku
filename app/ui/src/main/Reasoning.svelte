@@ -1,12 +1,23 @@
 <script lang="ts">
 	// The model's reasoning under "Thinking": faint, three lines, newest text in view. Once the
 	// answer or a tool step starts it folds to one line; clicking that line opens it all.
+	import { pickVariant } from "../lib/eyes/life.ts";
 	import { oneLine } from "./reasoning.ts";
+
+	// The folded line and the opened box arrive one of a few ways, never the same twice in a row.
+	const WAYS = ["rise", "slide", "bloom"] as const;
+	let lastWay: (typeof WAYS)[number] | undefined;
+	const nextWay = () => (lastWay = pickVariant(WAYS, lastWay, Math.random()));
+	let foldWay = $state<(typeof WAYS)[number]>("rise");
+	let openWay = $state<(typeof WAYS)[number]>("bloom");
 
 	let { text, live }: { text: string; live: boolean } = $props();
 
 	let open = $state(false);
 	let box = $state<HTMLElement>();
+	$effect(() => {
+		if (!live) foldWay = nextWay();
+	});
 
 	// Follow the newest text while thinking, while it grows. An opened box starts at the top. No
 	// smooth scrolling, so reduced-motion needs nothing more.
@@ -19,12 +30,12 @@
 {#if live}
 	<p class="live" bind:this={box} aria-label="Reasoning so far">{text}</p>
 {:else}
-	<div class="folded">
-		<button type="button" class="line" aria-expanded={open} aria-controls="reasoning-full" onclick={() => (open = !open)}>
+	<div class="folded {foldWay}">
+		<button type="button" class="line" aria-expanded={open} aria-controls="reasoning-full" onclick={() => ((openWay = nextWay()), (open = !open))}>
 			<span class="what">Reasoning</span><span class="one">{oneLine(text)}</span>
 		</button>
 		{#if open}
-			<div id="reasoning-full" class="full" bind:this={box} role="region" aria-label="Full reasoning">{text}</div>
+			<div id="reasoning-full" class="full {openWay}" bind:this={box} role="region" aria-label="Full reasoning">{text}</div>
 		{/if}
 	</div>
 {/if}
@@ -44,6 +55,48 @@
 	.live {
 		max-height: calc(1.45em * 3);
 		overflow-y: hidden;
+		/* The oldest line fades away at the top as new text comes in. */
+		mask-image: linear-gradient(to bottom, transparent, #000 1.1em);
+	}
+	.folded {
+		animation: var(--way, way-rise) 260ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+	}
+	.folded.rise {
+		--way: way-rise;
+	}
+	.folded.slide {
+		--way: way-slide;
+	}
+	.folded.bloom {
+		--way: way-bloom;
+	}
+	.full.rise {
+		animation: way-rise 240ms ease-out both;
+	}
+	.full.slide {
+		animation: way-slide 240ms ease-out both;
+	}
+	.full.bloom {
+		animation: way-bloom 260ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+		transform-origin: 0 0;
+	}
+	@keyframes way-rise {
+		from {
+			opacity: 0;
+			translate: 0 5px;
+		}
+	}
+	@keyframes way-slide {
+		from {
+			opacity: 0;
+			translate: -8px 0;
+		}
+	}
+	@keyframes way-bloom {
+		from {
+			opacity: 0;
+			scale: 0.96;
+		}
 	}
 	.folded {
 		display: grid;

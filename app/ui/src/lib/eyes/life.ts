@@ -85,3 +85,15 @@ export function nextGap(profile: Profile, r1: number, r2: number, speed = 1, fre
 /** The ways a change of look can play, on top of the colour and shape change. */
 export const TRANSITIONS = ["hop", "tilt", "blink", "lookaway", "squash", "sweep"] as const;
 export type TransitionKind = (typeof TRANSITIONS)[number];
+
+/** The dot field's rhythm for one run of a loop: how fast it plays and where in its pattern it starts. */
+export interface Rhythm {
+	speed: number;
+	phase: number;
+}
+export const RHYTHMS: readonly Rhythm[] = [
+	{ speed: 1, phase: 0 },
+	{ speed: 0.8, phase: 3.1 },
+	{ speed: 1.25, phase: 7.7 },
+	{ speed: 1.1, phase: 12.4 },
+];

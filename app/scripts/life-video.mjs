@@ -13,10 +13,10 @@ const out = path.join(import.meta.dirname, "..", ".screenshots", "life");
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch();
 
-async function record(name, url, play) {
+async function record(name, url, play, size = { width: 900, height: 640 }) {
 	const tmp = path.join(out, `.v-${name}`);
 	await rm(tmp, { recursive: true, force: true });
-	const context = await browser.newContext({ viewport: { width: 900, height: 640 }, recordVideo: { dir: tmp, size: { width: 900, height: 640 } } });
+	const context = await browser.newContext({ viewport: size, recordVideo: { dir: tmp, size } });
 	const page = await context.newPage();
 	await page.goto(`${baseURL}${url}`);
 	await page.waitForTimeout(800);
@@ -62,4 +62,13 @@ await record("app-open-close-thinking-speaking", "/?demo=thinking&noauto", async
 	await page.waitForTimeout(1500);
 	await shot("closed-again");
 });
+// Close-ups: a small viewport so the bar fills the picture.
+for (const demo of ["thinking", "tools"]) {
+	await record(`closeup-${demo}`, `/?demo=${demo}`, async (page, shot) => {
+		await page.waitForTimeout(4000);
+		await shot("thinking");
+		await page.waitForTimeout(demo === "tools" ? 14000 : 6000);
+		await shot("later");
+	}, { width: 460, height: 300 });
+}
 await browser.close();

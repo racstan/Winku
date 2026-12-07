@@ -4,11 +4,22 @@
 	import Markdown from "../lib/Markdown.svelte";
 	import Visual from "./Visual.svelte";
 	import { replyParts } from "./visuals.ts";
+	import { pickVariant } from "../lib/eyes/life.ts";
 	import Reasoning from "./Reasoning.svelte";
 	import Working from "./Working.svelte";
 	import type { MainState, Reply } from "./state.svelte.ts";
 
 	let { app, reply }: { app: MainState; reply: Reply } = $props();
+
+	// A tool step arrives one of three ways, chosen once per step and never the same as the step before.
+	const WAYS = ["a", "b", "c"] as const;
+	const ways = new Map<string, (typeof WAYS)[number]>();
+	let lastWay: (typeof WAYS)[number] | undefined;
+	function toolWay(id: string) {
+		let way = ways.get(id);
+		if (!way) ways.set(id, (way = lastWay = pickVariant(WAYS, lastWay, Math.random())));
+		return way;
+	}
 
 	const asking = $derived(reply.permissions?.some((ask) => !ask.decided) ?? false);
 	/** "Thinking" with its timer: nothing written yet, nothing asked, no tool running or visual drawing. */
@@ -49,7 +60,7 @@
 	{/if}
 
 	{#each reply.tools as tool (tool.toolCallId)}
-		<details class="tool" class:failed={tool.ok === false} class:running={tool.ok === null}>
+		<details class="tool way-{toolWay(tool.toolCallId)}" class:failed={tool.ok === false} class:running={tool.ok === null}>
 			<summary title={tool.summary}>
 				<span class="verb" class:shimmer={tool.ok === null && !asking}>{tool.ok === null ? (asking ? "Wants to run" : "Running") : tool.ok ? "Ran" : "Failed"} {tool.name}</span>
 				<span class="arg mono">{tool.summary}</span>
@@ -290,6 +301,46 @@
 	}
 	.tool.failed .verb {
 		color: var(--error);
+	}
+	.tool.way-a {
+		animation: tool-rise 240ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+	}
+	.tool.way-b {
+		animation: tool-slide 240ms cubic-bezier(0.3, 1.3, 0.5, 1) both;
+	}
+	.tool.way-c {
+		animation: tool-grow 260ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+		transform-origin: 0 50%;
+	}
+	/* A failed step shakes once, quickly. */
+	.tool.failed .verb {
+		animation: tool-fail 360ms ease-in-out;
+	}
+	@keyframes tool-rise {
+		from {
+			opacity: 0;
+			translate: 0 6px;
+		}
+	}
+	@keyframes tool-slide {
+		from {
+			opacity: 0;
+			translate: -10px 0;
+		}
+	}
+	@keyframes tool-grow {
+		from {
+			opacity: 0;
+			scale: 0.9 0.8;
+		}
+	}
+	@keyframes tool-fail {
+		25% {
+			translate: -3px 0;
+		}
+		60% {
+			translate: 3px 0;
+		}
 	}
 	.waiting,
 	.note {
