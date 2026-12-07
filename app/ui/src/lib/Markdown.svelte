@@ -38,9 +38,14 @@
 			button.className = "copy";
 			button.type = "button";
 			button.textContent = "Copy";
+			button.setAttribute("aria-label", lang.textContent ? `Copy ${lang.textContent} code` : "Copy code");
 			button.addEventListener("click", async () => {
-				await navigator.clipboard.writeText(pre.querySelector("code")?.textContent ?? "");
-				button.textContent = "Copied";
+				try {
+					await navigator.clipboard.writeText(pre.querySelector("code")?.textContent ?? "");
+					button.textContent = "Copied";
+				} catch {
+					button.textContent = "Couldn't copy";
+				}
 				setTimeout(() => (button.textContent = "Copy"), 1200);
 			});
 			head.append(lang, button);

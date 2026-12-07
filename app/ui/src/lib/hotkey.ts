@@ -23,11 +23,11 @@ export function bindingFromEvent(event: KeyboardEvent): string | null {
 	return binding;
 }
 
-/** Bindings used more than once. */
+/** Bindings used more than once. An empty binding means unbound, so it never clashes. */
 export function duplicates(bindings: string[]): Set<string> {
 	const seen = new Set<string>();
 	const dupes = new Set<string>();
-	for (const b of bindings.map((b) => b.toLowerCase())) {
+	for (const b of bindings.filter((b) => b.trim()).map((b) => b.toLowerCase())) {
 		if (seen.has(b)) dupes.add(b);
 		seen.add(b);
 	}

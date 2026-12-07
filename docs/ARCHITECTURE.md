@@ -190,7 +190,7 @@ Owned by the shell (`app/src-tauri/src/settings.rs`); the TypeScript mirror is `
                   "beard": "none", "beardColour": null,             // none | stubble | goatee | chinstrap | full; colour null = the hair colour
                   "lashes": "none", "lashColour": null,             // none | feminine | masculine; colour null = automatic for the theme
                   "brows": "none", "browColour": null },            // none | soft | natural | thick | arched; colour null = automatic. Unknown styles read as none, bad colours as the default
-  "voice": { "stt": "moonshine-base", "tts": "supertonic", "ttsVoice": 5, "ttsSteps": 8, "ttsSpeed": 1.05, "osVoice": null, "reply": "mirror", "say": "enough", "listeningPaused": false },
+  "voice": { "stt": "moonshine-base", "tts": "supertonic", "ttsVoice": 5, "ttsSteps": 8, "ttsSpeed": 1.05, "osVoice": null, "reply": "mirror", "say": "enough", "listeningPaused": false, "inputDevice": null, "outputDevice": null },
   "search": { "provider": "off", "searxngUrl": "http://localhost:8080" },   // sent to the engine as search; unknown provider reads as off (the default: none chosen), a non-http(s) address as the default; a file without it loads as brave when a Brave key is saved
   "memory": { "recall": true, "tidy": true },   // sent to the engine as memoryRecall / memoryTidy
   "updates": "auto",                      // "auto" | "notify" | "off"

@@ -169,6 +169,18 @@
 	function onkeydown(event: KeyboardEvent) {
 		const press = { key: event.key, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey };
 		if (app.key(press)) event.preventDefault();
+		else if (undoesToast(event)) {
+			event.preventDefault();
+			app.toast?.action?.run();
+		}
+	}
+
+	/** Ctrl+Z while an Undo toast is up undoes it, unless it would undo typing in a field. */
+	function undoesToast(event: KeyboardEvent): boolean {
+		if (!app.toast?.action || event.key.toLowerCase() !== "z" || !event.ctrlKey || event.altKey || event.shiftKey) return false;
+		const field = document.activeElement;
+		const typing = (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) && field.value !== "";
+		return !typing;
 	}
 
 	// Focus moving into a visual's frame blurs the window too; only a click outside Winku counts.

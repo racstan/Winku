@@ -399,20 +399,25 @@
 		if (!settings) return;
 		modelBusy = true;
 		modelSaved = false;
-		if (keyDraft.trim()) {
-			await shell.secretSet(keyDraft.trim());
-			hasKey = true;
-			keyDraft = "";
-			replacingKey = false;
+		try {
+			if (keyDraft.trim()) {
+				await shell.secretSet(keyDraft.trim());
+				hasKey = true;
+				keyDraft = "";
+				replacingKey = false;
+			}
+			settings = await shell.settingsSet({
+				...settings,
+				provider: draftProvider(customImages),
+				main: { id: mainId.trim(), thinking: mainThinking },
+				quick: quickFollows ? null : { id: quickId.trim(), thinking: quickThinking },
+			});
+			modelSaved = true;
+		} catch (error) {
+			test = { ok: false, supportsImages: false, error: `Couldn't save: ${errorText(error)}` };
+		} finally {
+			modelBusy = false;
 		}
-		settings = await shell.settingsSet({
-			...settings,
-			provider: draftProvider(customImages),
-			main: { id: mainId.trim(), thinking: mainThinking },
-			quick: quickFollows ? null : { id: quickId.trim(), thinking: quickThinking },
-		});
-		modelBusy = false;
-		modelSaved = true;
 	}
 
 	async function removeKey() {
@@ -428,7 +433,26 @@
 		settings = { ...settings, ...patch };
 		clearTimeout(saveTimer);
 		const next = settings;
-		saveTimer = setTimeout(() => void shell.settingsSet(next), debounce);
+		saveTimer = setTimeout(() => void persist(next), debounce);
+	}
+
+	/** Writes the settings; when the file can't be written, says so and shows what is really saved. */
+	let saveError = $state("");
+	async function persist(next: Settings): Promise<Settings | null> {
+		try {
+			const saved = await shell.settingsSet(next);
+			saveError = "";
+			return saved;
+		} catch (error) {
+			saveError = `Couldn't save settings: ${errorText(error)}`;
+			const current = await shell.settingsGet().catch(() => null);
+			if (current && settings === next) settings = current;
+			return null;
+		}
+	}
+
+	function errorText(error: unknown): string {
+		return error instanceof Error ? error.message : String(error);
 	}
 
 	const hotkeyRows = $derived(
@@ -483,10 +507,11 @@
 		searchTestResult = null;
 		settings = { ...settings, search: { ...settings.search, ...patch } };
 		const next = settings;
-		searchSaving = shell.settingsSet(next).then((saved) => {
+		searchSaving = persist(next).then((saved) => {
+			if (!saved) return;
 			if (settings === next) settings = saved;
 			searchUrlDraft = saved.search.searxngUrl;
-		}).catch(() => {});
+		});
 	}
 
 	function changeSearchProvider(provider: SearchProvider) {
@@ -974,6 +999,9 @@
 				<h2>{current.name}</h2>
 				<p>{current.desc}</p>
 			</header>
+			{#if saveError}
+				<p class="message bad" role="alert">{saveError}</p>
+			{/if}
 
 			{#if page === "model"}
 				<div class="group">
@@ -1649,11 +1677,11 @@
 											<Switch label="Action {i + 1}: use the conversation as context" checked={action.useThreadContext} onchange={(v) => setAction(i, { useThreadContext: v })} />
 											<span class="long">Use the conversation as context</span><span class="brief">Context</span>
 										</span>
+										<span class="toggle" title="Write in your voice">
+											<Switch label="Action {i + 1}: write in your voice" checked={action.useVoice} onchange={(v) => setAction(i, { useVoice: v })} />
+											<span class="long">Write in your voice</span><span class="brief">My voice</span>
+										</span>
 									{/if}
-									<span class="toggle" title="Write in your voice">
-										<Switch label="Action {i + 1}: write in your voice" checked={action.useVoice} onchange={(v) => setAction(i, { useVoice: v })} />
-										<span class="long">Write in your voice</span><span class="brief">My voice</span>
-									</span>
 								</div>
 							</div>
 							<div class="action-prompt">
@@ -1687,7 +1715,10 @@
 								{#if dupes.has(value.toLowerCase())}<span class="desc bad">Used twice</span>
 								{:else if failed}<span class="desc bad">Another app already uses this</span>{/if}
 							</div>
-							<HotkeyField label={row.label} {value} conflict={dupes.has(value.toLowerCase())} onchange={(v) => setHotkey(row.key, v)} />
+							<div class="inline end">
+								{#if value && row.key !== "summon"}<button type="button" class="btn ghost" aria-label="Clear {row.label}" onclick={() => setHotkey(row.key, "")}>Clear</button>{/if}
+								<HotkeyField label={row.label} value={value || "None"} conflict={dupes.has(value.toLowerCase())} onchange={(v) => setHotkey(row.key, v)} />
+							</div>
 						</div>
 					{/each}
 				</div>
