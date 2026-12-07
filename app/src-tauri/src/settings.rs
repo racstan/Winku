@@ -325,7 +325,8 @@ pub struct Voice {
 pub struct Memory {
     /// Notes relevant to a message are looked up (semantic search) and given to the model.
     pub recall: bool,
-    /// The engine tidies the notes now and then (merges duplicates, drops stale ones).
+    /// The engine tidies memory now and then: updates the profile and goals, adds notes and writes a
+    /// recap. It never deletes notes.
     pub tidy: bool,
     #[serde(flatten)]
     pub extra: Extra,

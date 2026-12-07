@@ -11,6 +11,7 @@
 | `Ctrl+Alt+S` | attach a screenshot of the current window |
 | `Ctrl+Alt+X` | clear the conversation (Undo for 5 seconds) |
 | `Ctrl+Alt+T` | change how hard the model thinks |
+| `Ctrl+Alt+B` | bring Winku to the screen you're on |
 | `Esc` | stop the reply or the speech; press again to hide the bar |
 | `Ctrl+J` | show or hide the transcript, the whole conversation |
 
@@ -18,7 +19,7 @@ You can change every key in Settings. If `Ctrl+Alt` types characters on your key
 
 ## Drop files on Winku
 
-Drag a file onto the eyes or the bar. The eyes go wide and the edge lights up while you hold it there. Let go and the bar opens: a picture is attached, like a screenshot, and any other file goes into the message as its path, so you can ask about it. Winku reads files with its tools, which work in your home folder.
+Drag a file onto the eyes or the bar. The eyes go wide and the edge lights up while you hold it there. Let go and the bar opens: a picture is attached, like a screenshot, and any other file goes into the message as its path, so you can ask about it. Winku reads files with its tools, which start in your home folder.
 
 ## The eyes
 
@@ -50,7 +51,7 @@ Settings > Model > Provider extensions adds a pi package that brings more model 
 
 ## Tools
 
-Winku can read and write files in your home folder, run PowerShell (bash on Linux), open files, apps and web pages, read web pages and look at the window you were using. Turn on Settings > Tools > "Ask before running" to approve each change first.
+Winku can read and write files (it starts in your home folder, but can reach any file you can), run PowerShell (bash on Linux), open files, apps and web pages, read web pages and look at the window you were using. Turn on Settings > Tools > "Ask before running" to approve each change first.
 
 ## Voice
 
@@ -70,7 +71,7 @@ It's all plain markdown. Settings > Memory and voice lets you edit the profile, 
 
 ## The right-click menu
 
-Right-click the eyes for Settings, History, Ask before running, Hide eyes, Pause listening and Quit.
+Right-click the eyes for Settings, History, Ask before running, Hide eyes, Pause listening and Quit. While a task is scheduled the menu also shows Scheduled (n), and when an update is ready, Restart to update.
 
 ## Updates
 
