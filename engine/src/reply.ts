@@ -126,6 +126,10 @@ export class Replies {
 	/** Prompt ids sent to pi whose user message hasn't started yet, in order. */
 	private queue: string[] = [];
 	private active: ActiveReply | undefined;
+	/** The id of the last reply that ended (a review's results go on it). */
+	lastId: string | undefined;
+	/** A reply ended: whether Winku stopped it itself (runaway, thought too long). */
+	onEnded: ((info: { id: string; stopped: boolean }) => void) | undefined;
 	/** THINK_CAP_MS, shorter in tests (faux `thinkCapMs`). */
 	thinkCapMs = THINK_CAP_MS;
 	private capTimer: ReturnType<typeof setTimeout> | undefined;
@@ -224,6 +228,8 @@ export class Replies {
 	private end(reply: ActiveReply, aborted: boolean): void {
 		if (this.ended.has(reply.id)) return;
 		this.ended.add(reply.id);
+		this.lastId = reply.id;
+		this.onEnded?.({ id: reply.id, stopped: reply.stopped === true });
 		this.spoken.delete(reply.id);
 		this.promptInfo.delete(reply.id);
 		// Nothing written after the <say> block: the said text is the reply.

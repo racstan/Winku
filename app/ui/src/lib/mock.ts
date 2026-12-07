@@ -424,6 +424,17 @@ export function createMockShell(): ShellImpl {
 			case "memory_note_delete":
 				memory.notes = memory.notes.filter((n) => n.id !== message.noteId);
 				return undefined;
+			case "skills_list":
+				return [
+					{ name: "browser", description: "Operating a website in the user's browser", builtin: true, archived: false },
+					{ name: "desktop-apps", description: "Operating a desktop app with the desktop_ tools", builtin: true, archived: false },
+					{ name: "saving-in-paint", description: "Saving a drawing in Paint without overwriting", builtin: false, archived: false },
+				];
+			case "skill_get":
+				return { text: `---\nname: ${message.name}\ndescription: A skill\n---\n\n## Procedure\n1. Do it.\n`, builtin: message.name === "browser" || message.name === "desktop-apps" };
+			case "skill_set":
+			case "skill_archive":
+				return undefined;
 			case "memory_tidy":
 				return new Promise((resolve) =>
 					setTimeout(() => {
